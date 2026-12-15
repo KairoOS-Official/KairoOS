@@ -27,7 +27,6 @@ import { GamepadsSection } from './GamepadsSection';
 import { LibrarySection } from './LibrarySection';
 import { PluginsSection } from './PluginsSection';
 import { AdvancedSection } from './AdvancedSection';
-import { StreamingSection } from './StreamingSection';
 import { ConsolesTab } from './ConsolesTab';
 import { PluginSettingsTab } from './PluginSettingsTab';
 
@@ -165,7 +164,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       { id: 'media', label: 'Image & Son', icon: <Tv className="w-4 h-4" /> },
       { id: 'gamepads', label: 'Manettes', icon: <Gamepad2 className="w-4 h-4" /> },
       { id: 'library', label: 'Bibliothèque', icon: <Library className="w-4 h-4" /> },
-      { id: 'streaming', label: 'Streaming & Moonlight', icon: <Wifi className="w-4 h-4" /> },
     ];
 
     // Plugins activés avec page ou paramètres de configuration (dynamique universel)
@@ -519,13 +517,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 updateSetting={updateSetting}
                 remoteConfig={remoteConfig}
                 onSaveRemoteConfig={onSaveRemoteConfig}
-              />
-            )}
-
-            {activeSection === 'streaming' && (
-              <StreamingSection
-                settings={localSettings}
-                updateSetting={updateSetting}
               />
             )}
 

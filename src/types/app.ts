@@ -51,64 +51,6 @@ export interface AppSettings {
   extra_cli_args?: string;
   debug_logs?: boolean;
   button_prompt_style?: 'xbox' | 'playstation';
-  // Streaming & Moonlight
-  streaming?: MoonlightSettings;
-}
-
-// ─── Moonlight / Streaming Settings ──────────────────────────────────────────
-export interface MoonlightSettings {
-  // Résolution de streaming
-  resolution?: '720p' | '1080p' | '1440p' | '4k' | 'custom';
-  custom_width?: number;
-  custom_height?: number;
-
-  // Framerate
-  fps?: 30 | 60 | 90 | 120;
-
-  // Bitrate (Mbps)
-  bitrate_mbps?: number; // 1–150
-
-  // Codec vidéo
-  video_codec?: 'h264' | 'hevc' | 'av1';
-
-  // Décodage matériel
-  hardware_decode?: boolean;
-
-  // Mode d'affichage
-  display_mode?: 'fullscreen' | 'windowed' | 'borderless';
-
-  // V-Sync
-  vsync?: boolean;
-
-  // Mode latence réduite
-  low_latency_mode?: boolean;
-
-  // Reconnexion automatique
-  auto_reconnect?: boolean;
-
-  // Optimisation GPU encoder côté hôte
-  gpu_encoder?: 'auto' | 'nvenc' | 'amd_amf' | 'intel_qsv' | 'software';
-
-  // Audio
-  audio_channels?: 'stereo' | '5.1' | '7.1';
-  local_audio_playback?: boolean; // Lire l'audio aussi sur l'hôte distant
-
-  // Manette
-  gamepad_mode?: 'disabled' | 'xinput' | 'local_only';
-
-  // Souris
-  capture_mouse?: boolean;
-
-  // Performance overlay (statistiques)
-  perf_overlay?: boolean;
-
-  // HDR
-  hdr_enabled?: boolean;
-
-  // Autres paramètres réseau
-  packet_loss_threshold?: number; // % avant reconnexion (0-20)
-  stream_host?: string;           // IP ou hostname du PC hôte Sunshine/GeForce
-  stream_port?: number;           // Port TCP (par défaut 47984)
 }
 
 export interface RemoteConfig {
