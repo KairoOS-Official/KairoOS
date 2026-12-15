@@ -109,20 +109,17 @@ export function useAppSettings() {
     setSettings(normalizeAppSettings(newSettings));
   }, []);
 
-  const toggleFullscreen = useCallback(async () => {
+  const toggleFullscreen = useCallback(async (): Promise<void> => {
     try {
       const next = await apiToggleFullscreen();
       setSettings((prev) => ({ ...prev, fullscreen: next }));
-      return next;
     } catch {
       if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
         setSettings((prev) => ({ ...prev, fullscreen: true }));
-        return true;
       } else {
         document.exitFullscreen().catch(() => {});
         setSettings((prev) => ({ ...prev, fullscreen: false }));
-        return false;
       }
     }
   }, []);
@@ -146,7 +143,7 @@ export function useAppSettings() {
     }
   }, []);
 
-  const unlockKiosk = useCallback(async (pin: string) => {
+  const unlockKiosk = useCallback(async (pin: string): Promise<boolean> => {
     try {
       await apiSetAppMode('admin', pin);
       setAppMode('admin');

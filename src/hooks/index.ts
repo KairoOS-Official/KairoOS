@@ -3,3 +3,8 @@ export * from './useLibrary';
 export * from './useLauncher';
 export * from './useAppSettings';
 export * from './useTheme';
+export * from './useGamepadNavigation';
+export * from './useModals';
+export * from './useKeyboardShortcuts';
+export * from './useThemeSync';
+export * from './useLibraryFilters';

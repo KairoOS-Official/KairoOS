@@ -7,3 +7,6 @@ export * from './modals/GamepadModal';
 export * from './modals/ScannerModal';
 export * from './modals/FranchiseOrganizerModal';
 export * from './overlay';
+export * from './ThemeHost';
+export * from './ModalsStack';
+export * from './LaunchOverlayHost';
