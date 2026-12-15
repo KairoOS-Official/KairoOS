@@ -5,6 +5,7 @@ use rusqlite::{params, Connection};
 use thiserror::Error;
 
 use crate::models::{AppSettings, Collection, Emulator, Game, GameConfig, System};
+use crate::gamepad::{detect_controllers, generate_retroarch_config_from_sdl};
 
 #[derive(Error, Debug)]
 pub enum DbError {
@@ -562,95 +563,17 @@ impl Database {
         if self.is_in_memory {
             return;
         }
-        let mut retro_lines = vec![
-            "# KaïroOS Arcade Station — Gamepad Mappings (Auto-Generated)".to_string(),
-            "input_autodetect_enable = \"false\"".into(),
-            "input_joypad_driver = \"dinput\"".into(),
-        ];
 
-        // Global hotkey: COIN (Select) est la touche d'activation, START est la touche pour quitter !
-        // Combo Universel Borne d'Arcade : Maintenir COIN + appuyer sur START = QUITTER
-        let p1_opt = mappings.iter().find(|m| m.player_index == 0);
-        let coin_btn = p1_opt
-            .and_then(|m| m.btn_select.as_ref())
-            .cloned()
-            .unwrap_or_else(|| "1".to_string());
-        let exit_btn = p1_opt
-            .and_then(|m| m.btn_start.as_ref())
-            .cloned()
-            .unwrap_or_else(|| "2".to_string());
-        let menu_btn = p1_opt
-            .and_then(|m| m.btn_x.as_ref().or(m.btn_hotkey.as_ref()))
-            .cloned()
-            .unwrap_or_else(|| "9".to_string());
+        // Try SDL3-based auto-detection first
+        let sdl_controllers = detect_controllers();
+        let has_sdl_mappings = sdl_controllers.iter().any(|c| c.mapping.is_some());
 
-        retro_lines.push(format!("input_enable_hotkey_btn = \"{}\"", coin_btn));
-        retro_lines.push(format!("input_exit_emulator_btn = \"{}\"", exit_btn));
-        retro_lines.push(format!("input_menu_toggle_btn = \"{}\"", menu_btn));
-        retro_lines.push("input_menu_toggle_gamepad_combo = \"5\"".into()); // Maintenir START 2 secondes
-        retro_lines.push("all_users_control_menu = \"true\"".into());
-        retro_lines.push("input_exit_emulator = \"escape\"".into());
+        let full_cfg = if has_sdl_mappings && !sdl_controllers.is_empty() {
+            generate_retroarch_config_from_sdl(&sdl_controllers)
+        } else {
+            self.generate_retroarch_config_manual(mappings)
+        };
 
-        for m in mappings {
-            let p = m.player_index + 1; // 1 à 10
-
-            // Résolution précise de l'index USB matériel (évite l'inversion J1 et J2)
-            let joy_idx = m.physical_joypad_index.unwrap_or_else(|| {
-                if let Some(stripped) = m.device_id.strip_prefix("pad_hw_") {
-                    stripped.parse::<usize>().unwrap_or(m.player_index)
-                } else {
-                    m.player_index
-                }
-            });
-
-            // DISSOCIATION ABSOLUE DES MANETTES : Index physique unique par joueur !
-            retro_lines.push(format!("input_player{}_joypad_index = \"{}\"", p, joy_idx));
-            retro_lines.push(format!("input_player{}_analog_dpad_mode = \"1\"", p));
-
-            if let Some(ref v) = m.btn_a { retro_lines.push(format!("input_player{}_a_btn = \"{}\"", p, v)); }
-            if let Some(ref v) = m.btn_b { retro_lines.push(format!("input_player{}_b_btn = \"{}\"", p, v)); }
-            if let Some(ref v) = m.btn_x { retro_lines.push(format!("input_player{}_x_btn = \"{}\"", p, v)); }
-            if let Some(ref v) = m.btn_y { retro_lines.push(format!("input_player{}_y_btn = \"{}\"", p, v)); }
-            if let Some(ref v) = m.btn_start { retro_lines.push(format!("input_player{}_start_btn = \"{}\"", p, v)); }
-            if let Some(ref v) = m.btn_select { retro_lines.push(format!("input_player{}_select_btn = \"{}\"", p, v)); }
-            if let Some(ref v) = m.btn_l1 { retro_lines.push(format!("input_player{}_l_btn = \"{}\"", p, v)); }
-            if let Some(ref v) = m.btn_r1 { retro_lines.push(format!("input_player{}_r_btn = \"{}\"", p, v)); }
-            if let Some(ref v) = m.btn_l2 { retro_lines.push(format!("input_player{}_l2_btn = \"{}\"", p, v)); }
-            if let Some(ref v) = m.btn_r2 { retro_lines.push(format!("input_player{}_r2_btn = \"{}\"", p, v)); }
-
-            // Chapeau D-Pad ET Axes analogiques universels pour Arcade Sticks (DragonRise / Zero Delay)
-            if let Some(ref v) = m.btn_up {
-                retro_lines.push(format!("input_player{}_up_btn = \"{}\"", p, v));
-            } else {
-                retro_lines.push(format!("input_player{}_up_btn = \"h0up\"", p));
-            }
-            if let Some(ref v) = m.btn_down {
-                retro_lines.push(format!("input_player{}_down_btn = \"{}\"", p, v));
-            } else {
-                retro_lines.push(format!("input_player{}_down_btn = \"h0down\"", p));
-            }
-            if let Some(ref v) = m.btn_left {
-                retro_lines.push(format!("input_player{}_left_btn = \"{}\"", p, v));
-            } else {
-                retro_lines.push(format!("input_player{}_left_btn = \"h0left\"", p));
-            }
-            if let Some(ref v) = m.btn_right {
-                retro_lines.push(format!("input_player{}_right_btn = \"{}\"", p, v));
-            } else {
-                retro_lines.push(format!("input_player{}_right_btn = \"h0right\"", p));
-            }
-
-            retro_lines.push(format!("input_player{}_up_axis = \"-1\"", p));
-            retro_lines.push(format!("input_player{}_down_axis = \"+1\"", p));
-            retro_lines.push(format!("input_player{}_left_axis = \"-0\"", p));
-            retro_lines.push(format!("input_player{}_right_axis = \"+0\"", p));
-            retro_lines.push(format!("input_player{}_l_x_plus_axis = \"+0\"", p));
-            retro_lines.push(format!("input_player{}_l_x_minus_axis = \"-0\"", p));
-            retro_lines.push(format!("input_player{}_l_y_plus_axis = \"+1\"", p));
-            retro_lines.push(format!("input_player{}_l_y_minus_axis = \"-1\"", p));
-        }
-
-        let full_cfg = retro_lines.join("\n");
         let emu_dir = AppPaths::get_emulators_dir();
         let retro_dir = emu_dir.join("RetroArch");
 
@@ -680,7 +603,7 @@ impl Database {
                         })
                         .map(|l| l.to_string())
                         .collect();
-                    preserved_lines.extend(retro_lines.clone());
+                    preserved_lines.extend(full_cfg.lines().map(|l| l.to_string()));
                     let merged = preserved_lines.join("\n");
                     let _ = std::fs::write(&cfg_path, merged);
                 } else {
@@ -690,6 +613,12 @@ impl Database {
                 let _ = std::fs::write(&cfg_path, &full_cfg);
             }
         }
+    }
+
+    /// Generate RetroArch config from manual GamepadMapping structs (existing logic).
+    fn generate_retroarch_config_manual(&self, mappings: &[crate::models::GamepadMapping]) -> String {
+        use crate::gamepad::generate_retroarch_config;
+        generate_retroarch_config(mappings)
     }
 
     pub fn upsert_system(&self, sys: &System) -> std::result::Result<(), DbError> {

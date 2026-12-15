@@ -21,8 +21,10 @@ tokio = { version = "1.38", features = ["full"] }
 axum = { version = "0.7", features = ["macros", "json", "matched-path"] }
 tower = { version = "0.4", features = ["util"] }
 tower-http = { version = "0.5", features = ["cors", "fs", "trace"] }
+sdl3 = { version = "0.23", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
+sdl3-sys = { version = "0.7", default-features = false }
 windows-sys = { version = "0.52", features = ["Win32_UI_Input_KeyboardAndMouse"] }
 
 [dev-dependencies]

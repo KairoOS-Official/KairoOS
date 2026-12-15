@@ -5,6 +5,7 @@
 // ─────────────────────────────────────────────────────────────
 
 pub mod db;
+pub mod gamepad;
 pub mod launcher;
 pub mod models;
 pub mod paths;
@@ -13,6 +14,12 @@ pub mod remote;
 pub mod scanner;
 
 pub use db::{Database, DbError};
+pub use gamepad::{
+    add_mapping, detect_controllers, generate_retroarch_config,
+    generate_retroarch_config_from_sdl, init_sdl, load_gamecontrollerdb,
+    load_gamecontrollerdb_mappings, sdl_mapping_to_retroarch_lines,
+    DetectedController, GameControllerDbEntry, GamepadError, SdlContext,
+};
 pub use launcher::{Launcher, LauncherError};
 pub use models::*;
 pub use paths::AppPaths;

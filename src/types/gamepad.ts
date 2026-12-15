@@ -43,3 +43,11 @@ export interface RemapStep {
   icon: string;
   desc: string;
 }
+
+export interface DetectedController {
+  id: number;
+  name: string;
+  guid: string;
+  mapping: string | null;
+  connected: boolean;
+}

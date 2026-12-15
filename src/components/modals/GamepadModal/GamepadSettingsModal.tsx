@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { X, Gamepad2, CheckCircle2, Save, RefreshCw } from 'lucide-react';
-import { ControllerType, GamepadMapping } from '../../../types';
+import { X, Gamepad2, CheckCircle2, Save, RefreshCw, RotateCcw } from 'lucide-react';
+import { ControllerType, GamepadMapping, DetectedController } from '../../../types';
 import { DEFAULT_GAMEPAD_MAPPING, REMAP_STEPS_BY_TYPE } from '../../../constants';
+import { detectGamepads, initSdlGamepad } from '../../../api/gamepad';
 import { PlayerSelector } from './PlayerSelector';
 import { ControllerTypeSelector } from './ControllerTypeSelector';
 import { GamepadWizard } from './GamepadWizard';
@@ -59,6 +60,8 @@ export const GamepadSettingsModal: React.FC<GamepadSettingsModalProps> = ({
   }, [initialMappings]);
 
   const [connectedPads, setConnectedPads] = useState<Gamepad[]>([]);
+  const [sdlControllers, setSdlControllers] = useState<DetectedController[]>([]);
+  const [sdlLoading, setSdlLoading] = useState<boolean>(false);
   const [assignedPadIndices, setAssignedPadIndices] = useState<Record<number, number>>(() => {
     const rec: Record<number, number> = {};
     for (let i = 0; i < 10; i++) {
@@ -315,6 +318,27 @@ export const GamepadSettingsModal: React.FC<GamepadSettingsModalProps> = ({
     return () => cancelAnimationFrame(animId);
   }, [selectedPlayer, currentAssignedIndex, isWizardActive, wizardStep, currentRemapSteps, handleWizardInput]);
 
+  // Détection SDL3 des manettes physiques au chargement de la modale
+  useEffect(() => {
+    let mounted = true;
+    const loadSdlControllers = async () => {
+      setSdlLoading(true);
+      try {
+        await initSdlGamepad();
+        const controllers = await detectGamepads();
+        if (mounted) {
+          setSdlControllers(controllers);
+        }
+      } catch (err) {
+        console.warn('SDL3 gamepad detection failed:', err);
+      } finally {
+        if (mounted) setSdlLoading(false);
+      }
+    };
+    loadSdlControllers();
+    return () => { mounted = false; };
+  }, []);
+
   const handleTypeChange = (type: ControllerType) => {
     setMappings((prev) => {
       const next = [...prev];
@@ -348,6 +372,63 @@ export const GamepadSettingsModal: React.FC<GamepadSettingsModalProps> = ({
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 2000);
   };
+
+  // Appliquer le mapping SDL3 détecté au joueur sélectionné (auto-configuration)
+  const handleApplySdlMapping = useCallback(
+    (ctrl: DetectedController) => {
+      if (!ctrl.mapping) return;
+
+      const pairs = ctrl.mapping.split(',');
+      const updates: Partial<GamepadMapping> = {
+        device_name: ctrl.name,
+        device_id: `sdl_${ctrl.guid}`,
+        physical_joypad_index: ctrl.id,
+      };
+
+      for (const pair of pairs) {
+        const [key, val] = pair.split(':');
+        if (!key || !val) continue;
+
+        const mappingKey = (() => {
+          switch (key) {
+            case 'a': return 'btn_a';
+            case 'b': return 'btn_b';
+            case 'x': return 'btn_x';
+            case 'y': return 'btn_y';
+            case 'start': return 'btn_start';
+            case 'back': return 'btn_select';
+            case 'guide': return 'btn_hotkey';
+            case 'leftshoulder': return 'btn_l1';
+            case 'rightshoulder': return 'btn_r1';
+            case 'lefttrigger': return 'btn_l2';
+            case 'righttrigger': return 'btn_r2';
+            case 'dpup': return 'btn_up';
+            case 'dpdown': return 'btn_down';
+            case 'dpleft': return 'btn_left';
+            case 'dpright': return 'btn_right';
+            default: return null;
+          }
+        })();
+
+        if (mappingKey) {
+          (updates as any)[mappingKey] = val;
+        }
+      }
+
+      setMappings((prev) => {
+        const next = [...prev];
+        next[selectedPlayer] = { ...next[selectedPlayer], ...updates };
+        if (onSaveMappings) {
+          onSaveMappings(next);
+        }
+        return next;
+      });
+
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 2000);
+    },
+    [selectedPlayer, onSaveMappings]
+  );
 
   // Intervertir en 1 clic Joueur 1 et Joueur 2
   const handleSwapP1P2 = () => {
@@ -632,6 +713,61 @@ export const GamepadSettingsModal: React.FC<GamepadSettingsModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Ligne 1b : Détection SDL3 Manettes */}
+          {sdlControllers.length > 0 || sdlLoading ? (
+            <div className="bg-slate-50 rounded-2xl p-4 border border-purple-100/90 shadow-xs">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-black text-slate-700 uppercase tracking-wider">
+                  Détection SDL3 (Manettes Physiques)
+                </span>
+                {sdlLoading ? (
+                  <span className="text-[10px] text-slate-400 animate-pulse">Scanning…</span>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setSdlLoading(true);
+                      initSdlGamepad().then(() => detectGamepads()).then(setSdlControllers).finally(() => setSdlLoading(false));
+                    }}
+                    className="text-[10px] text-purple-600 hover:text-purple-800 font-bold underline underline-offset-4"
+                  >
+                    <RotateCcw size={12} /> Ré-scan
+                  </button>
+                )}
+              </div>
+              {sdlControllers.length > 0 ? (
+                <div className="space-y-2">
+                  {sdlControllers.map((ctrl) => (
+                    <div
+                      key={ctrl.guid}
+                      className="flex items-center justify-between p-2 rounded-xl bg-white border border-purple-100 text-sm"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                        <div>
+                          <div className="font-semibold text-slate-800">{ctrl.name}</div>
+                          <div className="text-[10px] text-slate-500">
+                            GUID: {ctrl.guid} • Port #{ctrl.id}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => handleApplySdlMapping(ctrl)}
+                        title="Appliquer le mapping SDL3 détecté au joueur sélectionné"
+                        className="px-3 py-1 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold border border-purple-200 transition-all"
+                      >
+                        {ctrl.mapping ? 'Auto-map' : 'Pas de mapping'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-2 rounded-xl bg-amber-50 border border-amber-200/80 text-[11px] text-amber-900">
+                  Aucune manette détectée via SDL3. Branchez une manette et ré-scannez.
+                </div>
+              )}
+            </div>
+          ) : null}
 
           {/* Ligne 2 : Type de Manette */}
           <ControllerTypeSelector

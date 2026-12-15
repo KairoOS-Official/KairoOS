@@ -3,7 +3,7 @@ use tauri::Manager;
 
 pub mod commands;
 use commands::AppState;
-use kairo_core::{Database, Launcher};
+use kairo_core::{Database, Launcher, init_sdl};
 
 fn init_logging_and_panic_hook() {
     let logs_dir = kairo_core::AppPaths::get_logs_dir();
@@ -68,6 +68,10 @@ pub fn run() {
             // Initialisation des données et de la base SQLite via AppPaths (Mode Portable vs %APPDATA%)
             let db_path = kairo_core::AppPaths::get_database_path();
             let db = Database::open(&db_path).expect("Impossible d'initialiser la base SQLite KaïroOS");
+
+            // Initialiser SDL3 pour la détection des manettes (gamepad subsystem)
+            let _ = init_sdl();
+
             let launcher = Launcher::new(db.clone());
 
             let settings = db.get_app_settings().unwrap_or_default();
@@ -162,6 +166,10 @@ pub fn run() {
             commands::kill_running_game,
             commands::get_gamepad_mappings,
             commands::save_gamepad_mappings,
+            commands::detect_gamepads,
+            commands::init_sdl_gamepad,
+            commands::load_gamepad_db,
+            commands::parse_gamepad_db,
             commands::get_app_mode,
             commands::set_app_mode,
             commands::get_remote_config,
