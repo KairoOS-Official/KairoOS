@@ -8,6 +8,44 @@ use walkdir::WalkDir;
 use kairo_db::{Database, DbError};
 use kairo_models::{Game, GameConfig, LocalGameMetadata, ScanStats, System};
 
+pub mod libretro;
+pub mod mame;
+
+pub use libretro::{
+    parse_libretro_info, parse_libretro_info_file, scan_libretro_cores, LibretroCoreInfo,
+};
+pub use mame::{parse_mame_listxml, MameMachine};
+
+#[derive(Debug)]
+pub enum ScannerError {
+    Io(std::io::Error),
+    Parse(String),
+}
+
+impl std::fmt::Display for ScannerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ScannerError::Io(e) => write!(f, "Erreur E/S scanner: {}", e),
+            ScannerError::Parse(msg) => write!(f, "Erreur de parsing scanner: {}", msg),
+        }
+    }
+}
+
+impl std::error::Error for ScannerError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ScannerError::Io(e) => Some(e),
+            ScannerError::Parse(_) => None,
+        }
+    }
+}
+
+impl From<std::io::Error> for ScannerError {
+    fn from(e: std::io::Error) -> Self {
+        ScannerError::Io(e)
+    }
+}
+
 pub struct RomScanner {
     db: Database,
     calculate_hashes: bool,

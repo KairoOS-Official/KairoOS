@@ -1,4 +1,4 @@
-use kairo_core::{RomScanner, ScanStats};
+use kairo_core::{LibretroCoreInfo, MameMachine, RomScanner, ScanStats};
 use std::path::{Path, PathBuf};
 use tauri::State;
 
@@ -49,4 +49,19 @@ pub fn organize_game_into_franchise(
         .map_err(|e| e.to_string())?;
 
     Ok(new_path.to_string_lossy().to_string())
+}
+#[tauri::command]
+pub fn get_libretro_cores(
+    info_dir: String,
+    cores_dir: Option<String>,
+) -> Result<Vec<LibretroCoreInfo>, String> {
+    let cores_path = cores_dir.as_deref().map(Path::new);
+    kairo_core::scanner::scan_libretro_cores(Path::new(&info_dir), cores_path)
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub fn parse_mame_listxml_file(path: String) -> Result<Vec<MameMachine>, String> {
+    let content = std::fs::read_to_string(&path)
+        .map_err(|e| format!("Impossible de lire {}: {}", path, e))?;
+    kairo_core::parse_mame_listxml(&content).map_err(|e| e.to_string())
 }

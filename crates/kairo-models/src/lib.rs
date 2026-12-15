@@ -94,6 +94,97 @@ pub struct GameConfig {
     pub forced_fullscreen: Option<String>, // "always", "never", "per_game"
 }
 
+/// Preset réutilisable de configuration par jeu (v26.3)
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GameConfigPreset {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub emulator_id_override: Option<String>,
+    pub custom_cli_args: Option<String>,
+    pub custom_core: Option<String>,
+    pub screen_ratio: Option<String>,
+    pub shader: Option<String>,
+    pub auto_save_state: bool,
+    #[serde(default)]
+    pub forced_fullscreen: Option<String>,
+    #[serde(default)]
+    pub is_builtin: bool,
+}
+
+impl GameConfigPreset {
+    pub fn from_config(id: String, name: String, config: &GameConfig) -> Self {
+        Self {
+            id,
+            name,
+            description: None,
+            emulator_id_override: config.emulator_id_override.clone(),
+            custom_cli_args: config.custom_cli_args.clone(),
+            custom_core: config.custom_core.clone(),
+            screen_ratio: config.screen_ratio.clone(),
+            shader: config.shader.clone(),
+            auto_save_state: config.auto_save_state,
+            forced_fullscreen: config.forced_fullscreen.clone(),
+            is_builtin: false,
+        }
+    }
+
+    pub fn apply_to(&self, config: &mut GameConfig) {
+        config.emulator_id_override = self.emulator_id_override.clone();
+        config.custom_cli_args = self.custom_cli_args.clone();
+        config.custom_core = self.custom_core.clone();
+        config.screen_ratio = self.screen_ratio.clone();
+        config.shader = self.shader.clone();
+        config.auto_save_state = self.auto_save_state;
+        config.forced_fullscreen = self.forced_fullscreen.clone();
+    }
+
+    pub fn builtin_presets() -> Vec<Self> {
+        vec![
+            Self {
+                id: "preset-crt-43".into(),
+                name: "CRT 4:3".into(),
+                description: Some("Ratio 4:3, shader CRT, plein écran forcé".into()),
+                emulator_id_override: None,
+                custom_cli_args: None,
+                custom_core: None,
+                screen_ratio: Some("4:3".into()),
+                shader: Some("crt-easymode".into()),
+                auto_save_state: true,
+                forced_fullscreen: Some("always".into()),
+                is_builtin: true,
+            },
+            Self {
+                id: "preset-pixel-perfect".into(),
+                name: "Pixel Perfect".into(),
+                description: Some("Échelle entière, rendu net sans déformation".into()),
+                emulator_id_override: None,
+                custom_cli_args: None,
+                custom_core: None,
+                screen_ratio: Some("pixel_perfect".into()),
+                shader: Some("bilinear".into()),
+                auto_save_state: true,
+                forced_fullscreen: Some("per_game".into()),
+                is_builtin: true,
+            },
+            Self {
+                id: "preset-performance".into(),
+                name: "Performance".into(),
+                description: Some("16:9, aucun shader coûteux, fluidité maximale".into()),
+                emulator_id_override: None,
+                custom_cli_args: None,
+                custom_core: None,
+                screen_ratio: Some("16:9".into()),
+                shader: Some("none".into()),
+                auto_save_state: true,
+                forced_fullscreen: Some("per_game".into()),
+                is_builtin: true,
+            },
+        ]
+    }
+}
+
 /// Configuration & Remapping d'une manette / joystick d'arcade pour un joueur
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct GamepadMapping {
@@ -488,3 +579,51 @@ pub enum RemoteEvent {
 }
 
 pub type RemoteEventCallback = std::sync::Arc<dyn Fn(RemoteEvent) + Send + Sync>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_config() -> GameConfig {
+        GameConfig {
+            id: "cfg-1".into(),
+            game_id: "game-1".into(),
+            emulator_id_override: Some("retroarch".into()),
+            custom_cli_args: None,
+            custom_core: Some("snes9x_libretro.dll".into()),
+            screen_ratio: Some("4:3".into()),
+            shader: Some("crt-easymode".into()),
+            auto_save_state: false,
+            forced_fullscreen: Some("always".into()),
+        }
+    }
+
+    #[test]
+    fn preset_from_config_roundtrip() {
+        let cfg = sample_config();
+        let preset = GameConfigPreset::from_config("p1".into(), "Mon preset".into(), &cfg);
+        assert!(!preset.is_builtin);
+        let mut target = sample_config();
+        target.screen_ratio = None;
+        target.shader = None;
+        preset.apply_to(&mut target);
+        assert_eq!(target.screen_ratio.as_deref(), Some("4:3"));
+        assert_eq!(target.shader.as_deref(), Some("crt-easymode"));
+        assert_eq!(target.custom_core.as_deref(), Some("snes9x_libretro.dll"));
+        assert_eq!(target.forced_fullscreen.as_deref(), Some("always"));
+        assert!(!target.auto_save_state);
+        // L'identité du jeu n'est jamais écrasée par un preset
+        assert_eq!(target.id, "cfg-1");
+        assert_eq!(target.game_id, "game-1");
+    }
+
+    #[test]
+    fn builtin_presets_are_seeded() {
+        let presets = GameConfigPreset::builtin_presets();
+        assert_eq!(presets.len(), 3);
+        assert!(presets.iter().all(|p| p.is_builtin));
+        assert!(presets.iter().any(|p| p.id == "preset-crt-43"));
+        assert!(presets.iter().any(|p| p.id == "preset-pixel-perfect"));
+        assert!(presets.iter().any(|p| p.id == "preset-performance"));
+    }
+}

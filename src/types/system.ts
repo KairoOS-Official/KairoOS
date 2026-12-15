@@ -42,6 +42,26 @@ export interface EmulatorDownloadProgress {
   error?: string;
 }
 
+export interface LibretroCoreInfo {
+  short_name: string;
+  display_name: string;
+  core_name: string;
+  supported_extensions: string[];
+  categories: string[];
+  authors: string[];
+  info_path: string;
+  core_path?: string;
+}
+
+export interface MameMachine {
+  name: string;
+  cloneof?: string;
+  description: string;
+  year?: string;
+  manufacturer?: string;
+  roms: string[];
+}
+
 export interface FranchiseCollection {
   id: string;
   name: string;

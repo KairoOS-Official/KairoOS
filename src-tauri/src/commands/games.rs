@@ -1,4 +1,4 @@
-use kairo_core::{Game, GameConfig, LocalGameMetadata, RomScanner};
+use kairo_core::{Game, GameConfig, GameConfigPreset, LocalGameMetadata, RomScanner};
 use std::fs;
 use std::path::Path;
 use tauri::State;
@@ -60,6 +60,57 @@ pub fn update_game_config(config: GameConfig, state: State<'_, AppState>) -> Res
     state
         .db
         .upsert_game_config(&config)
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub fn get_game_config_presets(
+    state: State<'_, AppState>,
+) -> Result<Vec<GameConfigPreset>, String> {
+    state
+        .db
+        .get_game_config_presets()
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub fn save_game_config_preset(
+    preset: GameConfigPreset,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    if preset.id.trim().is_empty() || preset.name.trim().is_empty() {
+        return Err("Preset invalide : id et name requis".into());
+    }
+    state
+        .db
+        .upsert_game_config_preset(&preset)
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub fn delete_game_config_preset(
+    preset_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    state
+        .db
+        .delete_game_config_preset(&preset_id)
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub fn apply_game_config_preset(
+    game_id: String,
+    preset_id: String,
+    state: State<'_, AppState>,
+) -> Result<GameConfig, String> {
+    if state
+        .db
+        .get_game_by_id(&game_id)
+        .map_err(|e| e.to_string())?
+        .is_none()
+    {
+        return Err(format!("Jeu introuvable: {}", game_id));
+    }
+    state
+        .db
+        .apply_game_config_preset(&game_id, &preset_id)
         .map_err(|e| e.to_string())
 }
 #[tauri::command]

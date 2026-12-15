@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use thiserror::Error;
 
 use kairo_gamepad::{detect_controllers, generate_retroarch_config_from_sdl};
-use kairo_models::{AppSettings, Collection, Emulator, Game, GameConfig, System};
+use kairo_models::{AppSettings, Collection, Emulator, Game, GameConfig, GameConfigPreset, System};
 
 #[derive(Error, Debug)]
 pub enum DbError {
@@ -121,7 +121,22 @@ impl Database {
                 screen_ratio TEXT,
                 shader TEXT,
                 auto_save_state INTEGER NOT NULL DEFAULT 1,
+                forced_fullscreen TEXT,
                 FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS game_config_presets (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL UNIQUE,
+                description TEXT,
+                emulator_id_override TEXT,
+                custom_cli_args TEXT,
+                custom_core TEXT,
+                screen_ratio TEXT,
+                shader TEXT,
+                auto_save_state INTEGER NOT NULL DEFAULT 1,
+                forced_fullscreen TEXT,
+                is_builtin INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS collections (
@@ -166,6 +181,11 @@ impl Database {
         let _ = conn.execute("ALTER TABLE games ADD COLUMN franchise TEXT;", []);
         let _ = conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_games_franchise ON games(franchise);",
+            [],
+        );
+        // Migration douce v26.3 : forced_fullscreen + presets GameConfig
+        let _ = conn.execute(
+            "ALTER TABLE game_configs ADD COLUMN forced_fullscreen TEXT;",
             [],
         );
 
@@ -520,6 +540,12 @@ impl Database {
 
             for emu in default_emulators {
                 self.upsert_emulator(&emu)?;
+            }
+        }
+
+        if self.get_game_config_presets()?.is_empty() {
+            for preset in GameConfigPreset::builtin_presets() {
+                self.upsert_game_config_preset(&preset)?;
             }
         }
 
@@ -1186,7 +1212,7 @@ impl Database {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
             "SELECT id, game_id, emulator_id_override, custom_cli_args, custom_core,
-                    screen_ratio, shader, auto_save_state
+                    screen_ratio, shader, auto_save_state, forced_fullscreen
              FROM game_configs WHERE game_id = ?1",
         )?;
 
@@ -1201,7 +1227,7 @@ impl Database {
                 screen_ratio: row.get(5)?,
                 shader: row.get(6)?,
                 auto_save_state: auto_save_int != 0,
-                forced_fullscreen: None,
+                forced_fullscreen: row.get(8)?,
             })
         })?;
 
@@ -1216,15 +1242,16 @@ impl Database {
         conn.execute(
             "INSERT INTO game_configs (
                 id, game_id, emulator_id_override, custom_cli_args, custom_core,
-                screen_ratio, shader, auto_save_state
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                screen_ratio, shader, auto_save_state, forced_fullscreen
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
             ON CONFLICT(game_id) DO UPDATE SET
                 emulator_id_override = excluded.emulator_id_override,
                 custom_cli_args = excluded.custom_cli_args,
                 custom_core = excluded.custom_core,
                 screen_ratio = excluded.screen_ratio,
                 shader = excluded.shader,
-                auto_save_state = excluded.auto_save_state;",
+                auto_save_state = excluded.auto_save_state,
+                forced_fullscreen = excluded.forced_fullscreen;",
             params![
                 config.id,
                 config.game_id,
@@ -1233,10 +1260,151 @@ impl Database {
                 config.custom_core,
                 config.screen_ratio,
                 config.shader,
-                config.auto_save_state as i32
+                config.auto_save_state as i32,
+                config.forced_fullscreen
             ],
         )?;
         Ok(())
+    }
+
+    fn map_preset_row(row: &rusqlite::Row) -> rusqlite::Result<GameConfigPreset> {
+        let auto_save_int: i32 = row.get(7)?;
+        let is_builtin_int: i32 = row.get(9)?;
+        Ok(GameConfigPreset {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            description: row.get(2)?,
+            emulator_id_override: row.get(3)?,
+            custom_cli_args: row.get(4)?,
+            custom_core: row.get(5)?,
+            screen_ratio: row.get(6)?,
+            shader: row.get(10)?,
+            auto_save_state: auto_save_int != 0,
+            forced_fullscreen: row.get(8)?,
+            is_builtin: is_builtin_int != 0,
+        })
+    }
+
+    pub fn get_game_config_presets(&self) -> std::result::Result<Vec<GameConfigPreset>, DbError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, emulator_id_override, custom_cli_args, custom_core,
+                    screen_ratio, auto_save_state, forced_fullscreen, is_builtin, shader
+             FROM game_config_presets ORDER BY is_builtin DESC, name ASC",
+        )?;
+        let rows = stmt.query_map([], Self::map_preset_row)?;
+        let mut presets = Vec::new();
+        for r in rows {
+            presets.push(r?);
+        }
+        Ok(presets)
+    }
+
+    pub fn get_game_config_preset(
+        &self,
+        preset_id: &str,
+    ) -> std::result::Result<Option<GameConfigPreset>, DbError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, emulator_id_override, custom_cli_args, custom_core,
+                    screen_ratio, auto_save_state, forced_fullscreen, is_builtin, shader
+             FROM game_config_presets WHERE id = ?1",
+        )?;
+        let mut rows = stmt.query_map(params![preset_id], Self::map_preset_row)?;
+        match rows.next() {
+            Some(res) => Ok(Some(res?)),
+            None => Ok(None),
+        }
+    }
+
+    pub fn upsert_game_config_preset(
+        &self,
+        preset: &GameConfigPreset,
+    ) -> std::result::Result<(), DbError> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO game_config_presets (
+                id, name, description, emulator_id_override, custom_cli_args, custom_core,
+                screen_ratio, shader, auto_save_state, forced_fullscreen, is_builtin
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+            ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                description = excluded.description,
+                emulator_id_override = excluded.emulator_id_override,
+                custom_cli_args = excluded.custom_cli_args,
+                custom_core = excluded.custom_core,
+                screen_ratio = excluded.screen_ratio,
+                shader = excluded.shader,
+                auto_save_state = excluded.auto_save_state,
+                forced_fullscreen = excluded.forced_fullscreen,
+                is_builtin = excluded.is_builtin;",
+            params![
+                preset.id,
+                preset.name,
+                preset.description,
+                preset.emulator_id_override,
+                preset.custom_cli_args,
+                preset.custom_core,
+                preset.screen_ratio,
+                preset.shader,
+                preset.auto_save_state as i32,
+                preset.forced_fullscreen,
+                preset.is_builtin as i32
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_game_config_preset(&self, preset_id: &str) -> std::result::Result<(), DbError> {
+        let conn = self.conn.lock().unwrap();
+        let affected = conn.execute(
+            "DELETE FROM game_config_presets WHERE id = ?1 AND is_builtin = 0",
+            params![preset_id],
+        )?;
+        if affected == 0 {
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM game_config_presets WHERE id = ?1)",
+                params![preset_id],
+                |row| row.get(0),
+            )?;
+            if exists {
+                return Err(DbError::NotFound(format!(
+                    "Preset builtin non supprimable: {}",
+                    preset_id
+                )));
+            }
+            return Err(DbError::NotFound(format!(
+                "Preset introuvable: {}",
+                preset_id
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn apply_game_config_preset(
+        &self,
+        game_id: &str,
+        preset_id: &str,
+    ) -> std::result::Result<GameConfig, DbError> {
+        let preset = self
+            .get_game_config_preset(preset_id)?
+            .ok_or_else(|| DbError::NotFound(format!("Preset introuvable: {}", preset_id)))?;
+        let mut config = self
+            .get_game_config(game_id)?
+            .unwrap_or_else(|| GameConfig {
+                id: format!("cfg-{}", game_id),
+                game_id: game_id.to_string(),
+                emulator_id_override: None,
+                custom_cli_args: None,
+                custom_core: None,
+                screen_ratio: None,
+                shader: None,
+                auto_save_state: true,
+                forced_fullscreen: None,
+            });
+        preset.apply_to(&mut config);
+        self.upsert_game_config(&config)?;
+        Ok(config)
     }
 
     pub fn get_collections(&self) -> std::result::Result<Vec<Collection>, DbError> {

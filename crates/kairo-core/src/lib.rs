@@ -30,7 +30,10 @@ pub use plugins::{
 pub use remote::{
     remote_builtin_starter, start_remote_server, start_remote_server_with_shutdown, RemoteConfig,
 };
-pub use scanner::RomScanner;
+pub use scanner::{
+    parse_libretro_info, parse_libretro_info_file, parse_mame_listxml, scan_libretro_cores,
+    LibretroCoreInfo, MameMachine, RomScanner, ScannerError,
+};
 
 #[cfg(test)]
 mod tests {
@@ -361,6 +364,73 @@ mod tests {
             let cmd_res = launcher.build_command(&game, &snes_system, &retroarch_emu, None);
             assert!(cmd_res.is_ok(), "build_command failed: {:?}", cmd_res.err());
         }
+    }
+
+    #[test]
+    fn test_game_config_presets_seeded_and_apply() {
+        let db = Database::open_in_memory().expect("Échec DB");
+        let presets = db.get_game_config_presets().expect("presets seedés");
+        assert_eq!(presets.len(), 3);
+        assert!(presets.iter().all(|p| p.is_builtin));
+
+        // Jeu minimal pour la FK game_configs
+        let now = Utc::now();
+        let game = Game {
+            id: "game-preset".into(),
+            system_id: "snes".into(),
+            title: "Preset Test".into(),
+            original_title: None,
+            file_path: "C:\\Roms\\preset.sfc".into(),
+            file_name: "preset.sfc".into(),
+            file_size: 1,
+            file_hash: None,
+            franchise: None,
+            cover_url: None,
+            backdrop_url: None,
+            logo_url: None,
+            release_date: None,
+            publisher: None,
+            developer: None,
+            genre: None,
+            players: Some(1),
+            rating: None,
+            synopsis: None,
+            favorite: false,
+            hidden: false,
+            play_count: 0,
+            play_time_seconds: 0,
+            last_played: None,
+            created_at: now,
+            updated_at: now,
+        };
+        db.insert_game(&game).expect("insert jeu");
+
+        let applied = db
+            .apply_game_config_preset("game-preset", "preset-crt-43")
+            .expect("apply preset");
+        assert_eq!(applied.screen_ratio.as_deref(), Some("4:3"));
+        assert_eq!(applied.shader.as_deref(), Some("crt-easymode"));
+        assert_eq!(applied.forced_fullscreen.as_deref(), Some("always"));
+
+        // Persistance forced_fullscreen via get_game_config
+        let loaded = db
+            .get_game_config("game-preset")
+            .expect("get config")
+            .expect("config présente");
+        assert_eq!(loaded.forced_fullscreen.as_deref(), Some("always"));
+
+        // Preset custom supprimable, builtin protégé
+        let custom =
+            GameConfigPreset::from_config("preset-custom".into(), "Custom".into(), &loaded);
+        db.upsert_game_config_preset(&custom)
+            .expect("upsert custom");
+        db.delete_game_config_preset("preset-custom")
+            .expect("delete custom");
+        assert!(db
+            .get_game_config_preset("preset-custom")
+            .expect("get custom")
+            .is_none());
+        assert!(db.delete_game_config_preset("preset-crt-43").is_err());
     }
 
     #[test]

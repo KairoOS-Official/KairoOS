@@ -1,5 +1,5 @@
 import { invokeCommand } from './client';
-import { Game, GameConfig, LocalGameMetadata } from '../types';
+import { Game, GameConfig, GameConfigPreset, LocalGameMetadata } from '../types';
 
 export async function getAllGames(): Promise<Game[]> {
   return invokeCommand<Game[]>('get_all_games');
@@ -27,6 +27,22 @@ export async function toggleFavorite(gameId: string): Promise<boolean> {
 
 export async function updateGameConfig(config: GameConfig): Promise<void> {
   return invokeCommand<void>('update_game_config', { config });
+}
+
+export async function getGameConfigPresets(): Promise<GameConfigPreset[]> {
+  return invokeCommand<GameConfigPreset[]>('get_game_config_presets');
+}
+
+export async function saveGameConfigPreset(preset: GameConfigPreset): Promise<void> {
+  return invokeCommand<void>('save_game_config_preset', { preset });
+}
+
+export async function deleteGameConfigPreset(presetId: string): Promise<void> {
+  return invokeCommand<void>('delete_game_config_preset', { presetId });
+}
+
+export async function applyGameConfigPreset(gameId: string, presetId: string): Promise<GameConfig> {
+  return invokeCommand<GameConfig>('apply_game_config_preset', { gameId, presetId });
 }
 
 export async function saveLocalGameMetadata(gameId: string, metadata: LocalGameMetadata): Promise<void> {

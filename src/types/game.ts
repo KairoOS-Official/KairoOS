@@ -55,6 +55,21 @@ export interface GameConfig {
   screen_ratio?: string;
   shader?: string;
   auto_save_state: boolean;
+  forced_fullscreen?: string;
+}
+
+export interface GameConfigPreset {
+  id: string;
+  name: string;
+  description?: string;
+  emulator_id_override?: string;
+  custom_cli_args?: string;
+  custom_core?: string;
+  screen_ratio?: string;
+  shader?: string;
+  auto_save_state: boolean;
+  forced_fullscreen?: string;
+  is_builtin: boolean;
 }
 
 export interface Collection {
