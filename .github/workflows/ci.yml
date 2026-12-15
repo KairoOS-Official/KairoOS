@@ -53,16 +53,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Checkout sibling kairos-plugins (official plugins for discovery tests)
-        uses: actions/checkout@v4
-        with:
-          repository: KairoOS-Official/kairos-plugins
-          path: ../kairos-plugins
-      - name: Checkout sibling kairos-themes (official themes)
-        uses: actions/checkout@v4
-        with:
-          repository: KairoOS-Official/kairos-themes
-          path: ../kairos-themes
+      - name: Clone sibling kairos-plugins/themes (official content for discovery tests)
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/KairoOS-Official/kairos-plugins ../kairos-plugins
+          git clone --depth 1 https://github.com/KairoOS-Official/kairos-themes ../kairos-themes
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/cache@v4
         with:
