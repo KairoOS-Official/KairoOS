@@ -64,7 +64,10 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-core-
       - name: cargo test (kairo-core)
         working-directory: crates/kairo-core
-        run: cargo test
+        shell: pwsh
+        run: |
+          $env:PATH = "$PWD/native/x64;$env:PATH"
+          cargo test
 
   clippy-tauri:
     name: Clippy (kairo-app)
