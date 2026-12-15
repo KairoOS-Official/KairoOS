@@ -1,43 +1,101 @@
-name: CI / Build & Tests
+name: CI
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [dev, main]
   pull_request:
-    branches: [ "main", "master" ]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
 
 jobs:
-  test-rust:
-    name: Rust Core Tests
+  fmt:
+    name: Format check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: cargo fmt (kairo-core)
+        working-directory: crates/kairo-core
+        run: cargo fmt --check
+      - name: cargo fmt (kairo-app)
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+  clippy-core:
+    name: Clippy (kairo-core)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-cargo-core-${{ hashFiles('crates/kairo-core/Cargo.lock', '**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-core-
+      - name: cargo clippy (kairo-core)
+        working-directory: crates/kairo-core
+        run: cargo clippy --all-targets -- -D warnings
+
+  test-core:
+    name: Tests (kairo-core)
     runs-on: windows-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-cargo-core-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-core-
+      - name: cargo test (kairo-core)
+        working-directory: crates/kairo-core
+        run: cargo test
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-
-      - name: Run Tests (kairo-core & workspace)
-        run: cargo test --package kairo-core --verbose
-
-  build-frontend:
-    name: Frontend Build & Typecheck
+  clippy-tauri:
+    name: Clippy (kairo-app)
     runs-on: windows-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-cargo-app-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-app-
+      - name: cargo clippy (kairo-app)
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
-
-      - name: Install dependencies
+          cache: npm
+      - name: npm ci
         run: npm ci
-
-      - name: TypeScript Check
-        run: npx tsc --noEmit
+      - name: npm run build
+        run: npm run build
