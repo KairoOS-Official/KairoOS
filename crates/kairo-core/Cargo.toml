@@ -3,29 +3,19 @@ name = "kairo-core"
 version = "26.1.0"
 authors = ["Flow (Florian) — FlowCreativeStudio <https://github.com/NayrolfRdgs>"]
 edition = "2021"
-description = "Core engine for KaïroOS arcade frontend: ROM scanner, SQLite database, CLI emulator launcher, embedded remote HTTP server"
+description = "Facade crate re-exporting the KaïroOS subcrates (kairo-models, kairo-paths, kairo-gamepad, kairo-db, kairo-launcher, kairo-scanner, kairo-plugins, kairo-remote)"
 license = "PolyForm-Noncommercial-1.0.0 OR Commercial"
 
 [dependencies]
-rusqlite = { version = "0.31", features = ["bundled", "chrono", "uuid"] }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-chrono = { version = "0.4", features = ["serde"] }
-uuid = { version = "1.10", features = ["v4", "serde"] }
-walkdir = "2.5"
-sha1 = "0.10"
-md-5 = "0.10"
-thiserror = "1.0"
-tracing = "0.1"
-tokio = { version = "1.38", features = ["full"] }
-axum = { version = "0.7", features = ["macros", "json", "matched-path"] }
-tower = { version = "0.4", features = ["util"] }
-tower-http = { version = "0.5", features = ["cors", "fs", "trace"] }
-sdl3 = { version = "0.23", default-features = false }
-
-[target.'cfg(windows)'.dependencies]
-sdl3-sys = { version = "0.7", default-features = false }
-windows-sys = { version = "0.52", features = ["Win32_UI_Input_KeyboardAndMouse"] }
+kairo-db = { path = "../kairo-db" }
+kairo-gamepad = { path = "../kairo-gamepad" }
+kairo-launcher = { path = "../kairo-launcher" }
+kairo-models = { path = "../kairo-models" }
+kairo-paths = { path = "../kairo-paths" }
+kairo-plugins = { path = "../kairo-plugins" }
+kairo-remote = { path = "../kairo-remote" }
+kairo-scanner = { path = "../kairo-scanner" }
 
 [dev-dependencies]
+chrono = { version = "0.4", features = ["serde"] }
 tempfile = "3.10"

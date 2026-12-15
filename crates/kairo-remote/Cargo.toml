@@ -1,0 +1,25 @@
+[package]
+name = "kairo-remote"
+version = "26.1.0"
+authors = ["Flow (Florian) — FlowCreativeStudio <https://github.com/NayrolfRdgs>"]
+edition = "2021"
+description = "Embedded Axum remote/PWA server for KaïroOS (auth, game library API, control, websocket events)"
+license = "PolyForm-Noncommercial-1.0.0 OR Commercial"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.10", features = ["v4", "serde"] }
+tokio = { version = "1.38", features = ["full"] }
+axum = { version = "0.7", features = ["macros", "json", "matched-path"] }
+tower-http = { version = "0.5", features = ["cors", "fs", "trace"] }
+kairo-db = { path = "../kairo-db" }
+kairo-launcher = { path = "../kairo-launcher" }
+kairo-models = { path = "../kairo-models" }
+kairo-paths = { path = "../kairo-paths" }
+kairo-plugins = { path = "../kairo-plugins" }
+kairo-scanner = { path = "../kairo-scanner" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = ["Win32_UI_Input_KeyboardAndMouse"] }

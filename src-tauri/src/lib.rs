@@ -135,6 +135,9 @@ pub fn run() {
                 }
             }));
 
+            // Starter du service builtin remote_server (kairo-plugins ne dépend pas de kairo-remote)
+            plugin_manager.set_builtin_service_starter(kairo_core::remote_builtin_starter());
+
             plugin_manager.auto_start_enabled_plugins();
 
             // Appliquer le mode plein écran et always on top au démarrage selon les paramètres sauvegardés

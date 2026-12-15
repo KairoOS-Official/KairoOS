@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
-use crate::db::Database;
-use crate::launcher::Launcher;
-use crate::paths::AppPaths;
+use kairo_db::Database;
+use kairo_launcher::Launcher;
+use kairo_paths::AppPaths;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -144,6 +144,20 @@ struct RunningProcess {
     stdin: std::process::ChildStdin,
 }
 
+/// Démarre un service builtin (ex: serveur distant) enregistré par l'hôte.
+/// Évite la dépendance circulaire `kairo-plugins` <-> `kairo-remote` :
+/// `kairo-remote` fournit l'implémentation, l'hôte l'enregistre ici.
+pub type BuiltinServiceStarter = Arc<
+    dyn Fn(
+            &str,
+            Option<Database>,
+            Option<Launcher>,
+            Option<kairo_models::RemoteEventCallback>,
+        ) -> Option<tokio::sync::oneshot::Sender<()>>
+        + Send
+        + Sync,
+>;
+
 /// Gestionnaire centralisé des plugins KaïroOS
 #[derive(Clone)]
 pub struct PluginManager {
@@ -153,7 +167,8 @@ pub struct PluginManager {
     builtin_running: Arc<Mutex<HashMap<String, bool>>>,
     /// Canaux de shutdown pour services builtin (clé = id du plugin)
     builtin_shutdown_txs: Arc<Mutex<HashMap<String, tokio::sync::oneshot::Sender<()>>>>,
-    remote_event_callback: Arc<Mutex<Option<crate::remote::RemoteEventCallback>>>,
+    remote_event_callback: Arc<Mutex<Option<kairo_models::RemoteEventCallback>>>,
+    builtin_service_starter: Arc<Mutex<Option<BuiltinServiceStarter>>>,
 }
 
 impl PluginManager {
@@ -165,12 +180,19 @@ impl PluginManager {
             builtin_running: Arc::new(Mutex::new(HashMap::new())),
             builtin_shutdown_txs: Arc::new(Mutex::new(HashMap::new())),
             remote_event_callback: Arc::new(Mutex::new(None)),
+            builtin_service_starter: Arc::new(Mutex::new(None)),
         }
     }
 
     /// Enregistre un callback global recevant les événements du serveur distant (pour Tauri IPC)
-    pub fn set_remote_event_callback(&self, cb: crate::remote::RemoteEventCallback) {
+    pub fn set_remote_event_callback(&self, cb: kairo_models::RemoteEventCallback) {
         *self.remote_event_callback.lock().unwrap() = Some(cb);
+    }
+
+    /// Enregistre le starter des services builtin (fourni par `kairo-remote`
+    /// via la façade `kairo-core`, ou directement par l'hôte).
+    pub fn set_builtin_service_starter(&self, starter: BuiltinServiceStarter) {
+        *self.builtin_service_starter.lock().unwrap() = Some(starter);
     }
 
     /// Chemin vers le fichier `config/plugins.json`
@@ -429,18 +451,17 @@ impl PluginManager {
         if let Some(service_type) = &manifest.builtin_service {
             match service_type.as_str() {
                 "remote_server" => {
-                    if let (Some(db), Some(launcher)) = (&self.db, &self.launcher) {
+                    let starter = self.builtin_service_starter.lock().unwrap().clone();
+                    if let Some(starter) = starter {
                         let cb = self.remote_event_callback.lock().unwrap().clone();
-                        let (_handle, shutdown_tx) =
-                            crate::remote::start_remote_server_with_shutdown(
-                                db.clone(),
-                                launcher.clone(),
-                                cb,
-                            );
-                        self.builtin_shutdown_txs
-                            .lock()
-                            .unwrap()
-                            .insert(id.to_string(), shutdown_tx);
+                        if let Some(shutdown_tx) =
+                            starter(id, self.db.clone(), self.launcher.clone(), cb)
+                        {
+                            self.builtin_shutdown_txs
+                                .lock()
+                                .unwrap()
+                                .insert(id.to_string(), shutdown_tx);
+                        }
                     }
                 }
                 _ => {

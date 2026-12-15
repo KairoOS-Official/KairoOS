@@ -1,0 +1,10 @@
+[package]
+name = "kairo-paths"
+version = "26.1.0"
+authors = ["Flow (Florian) — FlowCreativeStudio <https://github.com/NayrolfRdgs>"]
+edition = "2021"
+description = "Centralized filesystem path resolution for KaïroOS"
+license = "PolyForm-Noncommercial-1.0.0 OR Commercial"
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }

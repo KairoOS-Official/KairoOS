@@ -21,15 +21,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - name: cargo fmt (kairo-core)
-        working-directory: crates/kairo-core
-        run: cargo fmt --check
-      - name: cargo fmt (kairo-app)
-        working-directory: src-tauri
-        run: cargo fmt --check
+      - name: cargo fmt --check (all crates)
+        run: |
+          for d in crates/kairo-models crates/kairo-paths crates/kairo-gamepad crates/kairo-db crates/kairo-launcher crates/kairo-scanner crates/kairo-plugins crates/kairo-remote crates/kairo-core src-tauri; do
+            echo "fmt $d"
+            (cd "$d" && cargo fmt --check) || exit 1
+          done
 
   clippy-core:
-    name: Clippy (kairo-core)
+    name: Clippy (crates)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,12 +44,15 @@ jobs:
             target
           key: ${{ runner.os }}-cargo-core-${{ hashFiles('crates/kairo-core/Cargo.lock', '**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-core-
-      - name: cargo clippy (kairo-core)
-        working-directory: crates/kairo-core
-        run: cargo clippy --all-targets -- -D warnings
+      - name: cargo clippy (all crates)
+        run: |
+          for d in crates/kairo-models crates/kairo-paths crates/kairo-gamepad crates/kairo-db crates/kairo-launcher crates/kairo-scanner crates/kairo-plugins crates/kairo-remote crates/kairo-core; do
+            echo "clippy $d"
+            (cd "$d" && cargo clippy --all-targets -- -D warnings) || exit 1
+          done
 
   test-core:
-    name: Tests (kairo-core)
+    name: Tests (crates)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -67,12 +70,18 @@ jobs:
             target
           key: ${{ runner.os }}-cargo-core-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-core-
-      - name: cargo test (kairo-core)
-        working-directory: crates/kairo-core
+      - name: cargo test (all crates)
         shell: pwsh
         run: |
-          $env:PATH = "$PWD/native/x64;$env:PATH"
-          cargo test
+          $env:PATH = "$PWD/crates/kairo-gamepad/native/x64;$env:PATH"
+          $crates = @('kairo-models','kairo-paths','kairo-gamepad','kairo-db','kairo-launcher','kairo-scanner','kairo-plugins','kairo-remote','kairo-core')
+          foreach ($c in $crates) {
+            Write-Output "=== $c ==="
+            Push-Location "crates/$c"
+            cargo test
+            if (-not $?) { exit 1 }
+            Pop-Location
+          }
 
   clippy-tauri:
     name: Clippy (kairo-app)

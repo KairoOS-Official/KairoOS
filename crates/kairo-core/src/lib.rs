@@ -4,14 +4,14 @@
 // sig: FCS-SIG-2026:e2848c38514d22829359a8cedb77c1df2960c7ae3e946d90803516a68b87bd67
 // ─────────────────────────────────────────────────────────────
 
-pub mod db;
-pub mod gamepad;
-pub mod launcher;
-pub mod models;
-pub mod paths;
-pub mod plugins;
-pub mod remote;
-pub mod scanner;
+pub use kairo_db as db;
+pub use kairo_gamepad as gamepad;
+pub use kairo_launcher as launcher;
+pub use kairo_models as models;
+pub use kairo_paths as paths;
+pub use kairo_plugins as plugins;
+pub use kairo_remote as remote;
+pub use kairo_scanner as scanner;
 
 pub use db::{Database, DbError};
 pub use gamepad::{
@@ -24,12 +24,11 @@ pub use launcher::{Launcher, LauncherError};
 pub use models::*;
 pub use paths::AppPaths;
 pub use plugins::{
-    PluginConfigRecord, PluginContributesConfig, PluginContributionPayload, PluginDetail,
-    PluginHostConfig, PluginInfo, PluginManager, PluginManifest, PluginType,
+    BuiltinServiceStarter, PluginConfigRecord, PluginContributesConfig, PluginContributionPayload,
+    PluginDetail, PluginHostConfig, PluginInfo, PluginManager, PluginManifest, PluginType,
 };
 pub use remote::{
-    start_remote_server, start_remote_server_with_shutdown, RemoteConfig, RemoteEvent,
-    RemoteEventCallback,
+    remote_builtin_starter, start_remote_server, start_remote_server_with_shutdown, RemoteConfig,
 };
 pub use scanner::RomScanner;
 

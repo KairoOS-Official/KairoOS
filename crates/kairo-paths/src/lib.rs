@@ -79,15 +79,17 @@ impl AppPaths {
     /// Dossier racine du projet (uniquement utilisé en mode DEV comme fallback pour les templates)
     pub fn get_dev_project_dir() -> PathBuf {
         let cur = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        if cur.ends_with("src-tauri")
-            || cur.ends_with("crates\\kairo-core")
-            || cur.ends_with("crates/kairo-core")
-        {
+        if cur.ends_with("src-tauri") {
             if let Some(parent) = cur.parent() {
-                if cur.ends_with("crates\\kairo-core") || cur.ends_with("crates/kairo-core") {
-                    return parent.parent().unwrap_or(parent).to_path_buf();
-                }
                 return parent.to_path_buf();
+            }
+        }
+        // crates/<crate> (kairo-core, kairo-plugins, ...) -> racine du repo
+        if let Some(parent) = cur.parent() {
+            if parent.file_name().map(|n| n == "crates").unwrap_or(false) {
+                if let Some(grandparent) = parent.parent() {
+                    return grandparent.to_path_buf();
+                }
             }
         }
         cur

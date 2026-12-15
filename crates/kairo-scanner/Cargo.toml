@@ -1,0 +1,20 @@
+[package]
+name = "kairo-scanner"
+version = "26.1.0"
+authors = ["Flow (Florian) — FlowCreativeStudio <https://github.com/NayrolfRdgs>"]
+edition = "2021"
+description = "ROM scanner for KaïroOS (directory walk, hashing, metadata import)"
+license = "PolyForm-Noncommercial-1.0.0 OR Commercial"
+
+[dependencies]
+serde_json = "1.0"
+rusqlite = { version = "0.31", features = ["bundled", "chrono", "uuid"] }
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.10", features = ["v4", "serde"] }
+walkdir = "2.5"
+sha1 = "0.10"
+kairo-db = { path = "../kairo-db" }
+kairo-models = { path = "../kairo-models" }
+
+[dev-dependencies]
+tempfile = "3.10"

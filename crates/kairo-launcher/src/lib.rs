@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use thiserror::Error;
 
-use crate::db::{Database, DbError};
-use crate::models::{Emulator, Game, GameConfig, LaunchStatus, System};
-use crate::paths::AppPaths;
+use kairo_db::{Database, DbError};
+use kairo_models::{Emulator, Game, GameConfig, LaunchStatus, System};
+use kairo_paths::AppPaths;
 
 #[derive(Error, Debug)]
 pub enum LauncherError {

@@ -1,0 +1,17 @@
+[package]
+name = "kairo-plugins"
+version = "26.1.0"
+authors = ["Flow (Florian) — FlowCreativeStudio <https://github.com/NayrolfRdgs>"]
+edition = "2021"
+description = "Plugin manager for KaïroOS (manifest discovery, lifecycle, IPC, contributions)"
+license = "PolyForm-Noncommercial-1.0.0 OR Commercial"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.38", features = ["full"] }
+walkdir = "2.5"
+kairo-db = { path = "../kairo-db" }
+kairo-launcher = { path = "../kairo-launcher" }
+kairo-models = { path = "../kairo-models" }
+kairo-paths = { path = "../kairo-paths" }

@@ -3,7 +3,7 @@
 // sig: FCS-SIG-2026:e2848c38514d22829359a8cedb77c1df2960c7ae3e946d90803516a68b87bd67
 // ─────────────────────────────────────────────────────────────
 
-use crate::gamepad::{DetectedController, GamepadError};
+use crate::{DetectedController, GamepadError};
 use sdl3::{GamepadSubsystem, Sdl};
 use std::path::Path;
 use std::sync::OnceLock;

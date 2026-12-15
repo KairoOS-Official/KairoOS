@@ -468,3 +468,23 @@ pub struct LaunchStatus {
     pub start_time: Option<DateTime<Utc>>,
     pub elapsed_seconds: Option<u64>,
 }
+
+/// Événements émis par le serveur distant en temps réel
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", content = "payload")]
+pub enum RemoteEvent {
+    #[serde(rename = "settings_updated")]
+    SettingsUpdated(Box<AppSettings>),
+    #[serde(rename = "theme_changed")]
+    ThemeChanged(String),
+    #[serde(rename = "theme_updated")]
+    ThemeUpdated(String),
+    #[serde(rename = "kiosk_changed")]
+    KioskChanged(bool),
+    #[serde(rename = "emulators_updated")]
+    EmulatorsUpdated(Vec<Emulator>),
+    #[serde(rename = "plugins_updated")]
+    PluginsUpdated,
+}
+
+pub type RemoteEventCallback = std::sync::Arc<dyn Fn(RemoteEvent) + Send + Sync>;

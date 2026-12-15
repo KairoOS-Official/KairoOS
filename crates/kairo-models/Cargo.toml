@@ -1,0 +1,11 @@
+[package]
+name = "kairo-models"
+version = "26.1.0"
+authors = ["Flow (Florian) — FlowCreativeStudio <https://github.com/NayrolfRdgs>"]
+edition = "2021"
+description = "Data models for KaïroOS (games, systems, settings, themes, remote events)"
+license = "PolyForm-Noncommercial-1.0.0 OR Commercial"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+chrono = { version = "0.4", features = ["serde"] }

@@ -12,31 +12,9 @@ use tokio::sync::oneshot;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 
-use std::sync::Arc;
-
-use crate::db::Database;
-use crate::launcher::Launcher;
-use crate::models::{AppSettings, Emulator, Game};
-
-/// Événements émis par le serveur distant en temps réel
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", content = "payload")]
-pub enum RemoteEvent {
-    #[serde(rename = "settings_updated")]
-    SettingsUpdated(Box<AppSettings>),
-    #[serde(rename = "theme_changed")]
-    ThemeChanged(String),
-    #[serde(rename = "theme_updated")]
-    ThemeUpdated(String),
-    #[serde(rename = "kiosk_changed")]
-    KioskChanged(bool),
-    #[serde(rename = "emulators_updated")]
-    EmulatorsUpdated(Vec<Emulator>),
-    #[serde(rename = "plugins_updated")]
-    PluginsUpdated,
-}
-
-pub type RemoteEventCallback = Arc<dyn Fn(RemoteEvent) + Send + Sync>;
+use kairo_db::Database;
+use kairo_launcher::Launcher;
+use kairo_models::{AppSettings, Emulator, Game, RemoteEvent, RemoteEventCallback};
 
 /// Configuration du serveur distant (config/remote.json)
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -60,7 +38,7 @@ impl Default for RemoteConfig {
 
 impl RemoteConfig {
     pub fn load() -> Self {
-        let path = crate::paths::AppPaths::get_config_dir().join("remote.json");
+        let path = kairo_paths::AppPaths::get_config_dir().join("remote.json");
         if let Ok(content) = std::fs::read_to_string(path) {
             if let Ok(cfg) = serde_json::from_str::<RemoteConfig>(&content) {
                 return cfg;
@@ -72,7 +50,7 @@ impl RemoteConfig {
     }
 
     pub fn save(cfg: &RemoteConfig) -> std::io::Result<()> {
-        let dir = crate::paths::AppPaths::get_config_dir();
+        let dir = kairo_paths::AppPaths::get_config_dir();
         let json = serde_json::to_string_pretty(cfg)?;
         std::fs::write(dir.join("remote.json"), &json)?;
         Ok(())
@@ -299,6 +277,20 @@ fn verify_pin(headers: &HeaderMap, required_pin: &str) -> bool {
 }
 
 /// Démarre le serveur Axum en tâche de fond dans son propre runtime Tokio
+/// Starter enregistré dans le `PluginManager` pour le service builtin
+/// `remote_server` : démarre le serveur Axum et retourne le canal d'arrêt.
+/// Permet à `kairo-plugins` de ne pas dépendre de `kairo-remote`.
+pub fn remote_builtin_starter() -> kairo_plugins::BuiltinServiceStarter {
+    std::sync::Arc::new(|_id, db, launcher, cb| {
+        if let (Some(db), Some(launcher)) = (db, launcher) {
+            let (_handle, shutdown_tx) = start_remote_server_with_shutdown(db, launcher, cb);
+            Some(shutdown_tx)
+        } else {
+            None
+        }
+    })
+}
+
 pub fn start_remote_server(db: Database, launcher: Launcher) -> std::thread::JoinHandle<()> {
     let (handle, _tx) = start_remote_server_with_shutdown(db, launcher, None);
     handle
@@ -347,7 +339,7 @@ pub fn start_remote_server_with_shutdown(
 
             // Recherche dynamique du dossier PWA servi par le service builtin "remote_server"
             let mut pwa_dir = PathBuf::new();
-            let manifests = crate::plugins::PluginManager::discover_manifests();
+            let manifests = kairo_plugins::PluginManager::discover_manifests();
             for (manifest, plugin_dir) in &manifests {
                 if manifest.builtin_service.as_deref() == Some("remote_server") {
                     let candidate = plugin_dir.join(manifest.ui.as_deref().unwrap_or("dist"));
@@ -364,8 +356,8 @@ pub fn start_remote_server_with_shutdown(
             }
             if !pwa_dir.exists() {
                 for base in &[
-                    crate::paths::AppPaths::get_plugins_dir(),
-                    crate::paths::AppPaths::get_dev_project_dir().join("plugins"),
+                    kairo_paths::AppPaths::get_plugins_dir(),
+                    kairo_paths::AppPaths::get_dev_project_dir().join("plugins"),
                 ] {
                     if let Ok(entries) = std::fs::read_dir(base) {
                         for entry in entries.flatten() {
@@ -435,11 +427,11 @@ pub fn start_remote_server_with_shutdown(
                 .with_state(state.clone());
 
             let plugins_dir = {
-                let dev_plugins = crate::paths::AppPaths::get_dev_project_dir().join("plugins");
+                let dev_plugins = kairo_paths::AppPaths::get_dev_project_dir().join("plugins");
                 if dev_plugins.exists() {
                     dev_plugins
                 } else {
-                    let p = crate::paths::AppPaths::get_plugins_dir();
+                    let p = kairo_paths::AppPaths::get_plugins_dir();
                     let _ = std::fs::create_dir_all(&p);
                     p
                 }
@@ -895,7 +887,7 @@ async fn add_game(
         .to_string();
     let title = req
         .title
-        .unwrap_or_else(|| crate::scanner::RomScanner::clean_game_title(&file_name));
+        .unwrap_or_else(|| kairo_scanner::RomScanner::clean_game_title(&file_name));
 
     let now = chrono::Utc::now();
     let new_game = Game {
@@ -1020,7 +1012,7 @@ async fn save_emulators(
     }
 
     // Ecrire la configuration dans le dossier actif de l'application.
-    let config_dir = crate::paths::AppPaths::get_config_dir();
+    let config_dir = kairo_paths::AppPaths::get_config_dir();
     if let Ok(pretty) = serde_json::to_string_pretty(&emulators) {
         let _ = std::fs::write(config_dir.join("emulators.json"), &pretty);
     }
@@ -1106,13 +1098,13 @@ async fn get_integrations(Query(query): Query<IntegrationsQuery>) -> impl IntoRe
     let host_id = if let Some(h) = query.host {
         h
     } else {
-        crate::plugins::PluginManager::discover_manifests()
+        kairo_plugins::PluginManager::discover_manifests()
             .into_iter()
             .find(|(m, _)| m.builtin_service.as_deref() == Some("remote_server"))
             .map(|(m, _)| m.id)
             .unwrap_or_default()
     };
-    let contributions = crate::plugins::PluginManager::discover_contributions_for_host(&host_id);
+    let contributions = kairo_plugins::PluginManager::discover_contributions_for_host(&host_id);
     (
         StatusCode::OK,
         Json(ApiResponse {
@@ -1423,7 +1415,7 @@ fn resolve_themes_dir_remote() -> PathBuf {
     p1
 }
 
-fn load_all_themes_from_disk(db: &crate::db::Database) -> Vec<crate::models::Theme> {
+fn load_all_themes_from_disk(db: &kairo_db::Database) -> Vec<kairo_models::Theme> {
     let themes_dir = resolve_themes_dir_remote();
     let active_id = db
         .get_app_settings()
@@ -1436,8 +1428,7 @@ fn load_all_themes_from_disk(db: &crate::db::Database) -> Vec<crate::models::The
                 let json_path = entry.path().join("theme.json");
                 if json_path.exists() {
                     if let Ok(content) = std::fs::read_to_string(&json_path) {
-                        if let Ok(mut theme) =
-                            serde_json::from_str::<crate::models::Theme>(&content)
+                        if let Ok(mut theme) = serde_json::from_str::<kairo_models::Theme>(&content)
                         {
                             let preview = entry.path().join("preview.png");
                             if preview.exists() {
@@ -1452,7 +1443,7 @@ fn load_all_themes_from_disk(db: &crate::db::Database) -> Vec<crate::models::The
         }
     }
     if themes.is_empty() {
-        themes.push(crate::models::Theme {
+        themes.push(kairo_models::Theme {
             id: "kairo-default".into(),
             name: "Kaïro OS".into(),
             is_active: true,
@@ -1535,8 +1526,7 @@ async fn remote_set_active_theme(
             settings.theme = req.id.clone();
             let _ = state.db.save_app_settings(&settings);
             let content = std::fs::read_to_string(&json_path).unwrap_or_default();
-            let mut theme: crate::models::Theme =
-                serde_json::from_str(&content).unwrap_or_default();
+            let mut theme: kairo_models::Theme = serde_json::from_str(&content).unwrap_or_default();
             theme.is_active = true;
             state.notify(RemoteEvent::ThemeChanged(req.id.clone()));
             state.notify(RemoteEvent::SettingsUpdated(Box::new(settings)));
@@ -1578,7 +1568,7 @@ async fn remote_get_theme(
         );
     }
     match std::fs::read_to_string(&json_path) {
-        Ok(content) => match serde_json::from_str::<crate::models::Theme>(&content) {
+        Ok(content) => match serde_json::from_str::<kairo_models::Theme>(&content) {
             Ok(mut theme) => {
                 let active_id = state
                     .db
@@ -1620,7 +1610,7 @@ async fn remote_save_theme(
     AxumPath(id): AxumPath<String>,
     headers: HeaderMap,
     State(state): State<RemoteServerState>,
-    Json(mut theme): Json<crate::models::Theme>,
+    Json(mut theme): Json<kairo_models::Theme>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
     if !verify_pin(&headers, &config.pin) {
@@ -1746,14 +1736,14 @@ async fn remote_delete_theme(
 
 /// GET /api/plugins — liste tous les plugins installés et leur statut
 async fn remote_get_plugins() -> impl IntoResponse {
-    let manifests = crate::plugins::PluginManager::discover_manifests();
-    let config = crate::plugins::PluginManager::load_plugins_config();
-    let list: Vec<crate::plugins::PluginInfo> = manifests
+    let manifests = kairo_plugins::PluginManager::discover_manifests();
+    let config = kairo_plugins::PluginManager::load_plugins_config();
+    let list: Vec<kairo_plugins::PluginInfo> = manifests
         .into_iter()
         .map(|(manifest, path)| {
             let rec = config.get(&manifest.id);
             let enabled = rec.map(|r| r.enabled).unwrap_or(true);
-            crate::plugins::PluginInfo {
+            kairo_plugins::PluginInfo {
                 id: manifest.id.clone(),
                 name: manifest.name,
                 version: manifest.version,
@@ -1804,16 +1794,16 @@ async fn remote_toggle_plugin(
         );
     }
     let enabled = req.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
-    let mut plugins_cfg = crate::plugins::PluginManager::load_plugins_config();
+    let mut plugins_cfg = kairo_plugins::PluginManager::load_plugins_config();
     let entry =
         plugins_cfg
             .entry(id.clone())
-            .or_insert_with(|| crate::plugins::PluginConfigRecord {
+            .or_insert_with(|| kairo_plugins::PluginConfigRecord {
                 enabled: true,
                 settings: std::collections::HashMap::new(),
             });
     entry.enabled = enabled;
-    let _ = crate::plugins::PluginManager::save_plugins_config(&plugins_cfg);
+    let _ = kairo_plugins::PluginManager::save_plugins_config(&plugins_cfg);
     state.notify(RemoteEvent::PluginsUpdated);
     (
         StatusCode::OK,
@@ -1827,7 +1817,7 @@ async fn remote_toggle_plugin(
 
 /// GET /api/plugins/:id/settings — retourne les réglages d'un plugin
 async fn remote_get_plugin_settings(AxumPath(id): AxumPath<String>) -> impl IntoResponse {
-    let config = crate::plugins::PluginManager::load_plugins_config();
+    let config = kairo_plugins::PluginManager::load_plugins_config();
     if let Some(rec) = config.get(&id) {
         (
             StatusCode::OK,
@@ -1857,17 +1847,17 @@ async fn remote_update_plugin_settings(
     State(state): State<RemoteServerState>,
     Json(new_settings): Json<std::collections::HashMap<String, serde_json::Value>>,
 ) -> impl IntoResponse {
-    let mut config = crate::plugins::PluginManager::load_plugins_config();
+    let mut config = kairo_plugins::PluginManager::load_plugins_config();
     let entry = config
         .entry(id.clone())
-        .or_insert_with(|| crate::plugins::PluginConfigRecord {
+        .or_insert_with(|| kairo_plugins::PluginConfigRecord {
             enabled: true,
             settings: std::collections::HashMap::new(),
         });
     for (k, v) in new_settings {
         entry.settings.insert(k, v);
     }
-    match crate::plugins::PluginManager::save_plugins_config(&config) {
+    match kairo_plugins::PluginManager::save_plugins_config(&config) {
         Ok(_) => {
             state.notify(RemoteEvent::PluginsUpdated);
             (

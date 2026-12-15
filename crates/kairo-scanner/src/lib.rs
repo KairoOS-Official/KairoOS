@@ -5,8 +5,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
-use crate::db::{Database, DbError};
-use crate::models::{Game, GameConfig, LocalGameMetadata, ScanStats, System};
+use kairo_db::{Database, DbError};
+use kairo_models::{Game, GameConfig, LocalGameMetadata, ScanStats, System};
 
 pub struct RomScanner {
     db: Database,

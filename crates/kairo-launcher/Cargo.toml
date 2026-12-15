@@ -1,0 +1,17 @@
+[package]
+name = "kairo-launcher"
+version = "26.1.0"
+authors = ["Flow (Florian) — FlowCreativeStudio <https://github.com/NayrolfRdgs>"]
+edition = "2021"
+description = "CLI emulator launcher for KaïroOS (process supervision, launch status)"
+license = "PolyForm-Noncommercial-1.0.0 OR Commercial"
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "1.0"
+kairo-db = { path = "../kairo-db" }
+kairo-models = { path = "../kairo-models" }
+kairo-paths = { path = "../kairo-paths" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = ["Win32_UI_Input_KeyboardAndMouse"] }

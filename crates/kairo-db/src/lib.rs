@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use thiserror::Error;
 
-use crate::gamepad::{detect_controllers, generate_retroarch_config_from_sdl};
-use crate::models::{AppSettings, Collection, Emulator, Game, GameConfig, System};
+use kairo_gamepad::{detect_controllers, generate_retroarch_config_from_sdl};
+use kairo_models::{AppSettings, Collection, Emulator, Game, GameConfig, System};
 
 #[derive(Error, Debug)]
 pub enum DbError {
@@ -23,7 +23,7 @@ pub struct Database {
     is_in_memory: bool,
 }
 
-use crate::paths::AppPaths;
+use kairo_paths::AppPaths;
 
 fn get_root_config_dir() -> PathBuf {
     AppPaths::get_config_dir()
@@ -580,14 +580,14 @@ impl Database {
 
     pub fn get_gamepad_mappings(
         &self,
-    ) -> std::result::Result<Vec<crate::models::GamepadMapping>, DbError> {
+    ) -> std::result::Result<Vec<kairo_models::GamepadMapping>, DbError> {
         // 1. Lire gamepads.json uniquement pour une base réelle
         if !self.is_in_memory {
             let config_file = get_root_config_dir().join("gamepads.json");
             if config_file.exists() {
                 if let Ok(content) = std::fs::read_to_string(&config_file) {
                     if let Ok(mappings) =
-                        serde_json::from_str::<Vec<crate::models::GamepadMapping>>(&content)
+                        serde_json::from_str::<Vec<kairo_models::GamepadMapping>>(&content)
                     {
                         return Ok(mappings);
                     }
@@ -602,17 +602,17 @@ impl Database {
 
         if let Some(res) = rows.next() {
             let json_str = res?;
-            let mappings: Vec<crate::models::GamepadMapping> = serde_json::from_str(&json_str)?;
+            let mappings: Vec<kairo_models::GamepadMapping> = serde_json::from_str(&json_str)?;
             Ok(mappings)
         } else {
             // Par défaut: Joueur 1 configuré
-            Ok(vec![crate::models::GamepadMapping::default()])
+            Ok(vec![kairo_models::GamepadMapping::default()])
         }
     }
 
     pub fn save_gamepad_mappings(
         &self,
-        mappings: &[crate::models::GamepadMapping],
+        mappings: &[kairo_models::GamepadMapping],
     ) -> std::result::Result<(), DbError> {
         // 1. Sauvegarder en SQLite
         let conn = self.conn.lock().unwrap();
@@ -641,7 +641,7 @@ impl Database {
         Ok(())
     }
 
-    fn sync_gamepads_to_retroarch(&self, mappings: &[crate::models::GamepadMapping]) {
+    fn sync_gamepads_to_retroarch(&self, mappings: &[kairo_models::GamepadMapping]) {
         if self.is_in_memory {
             return;
         }
@@ -700,9 +700,9 @@ impl Database {
     /// Generate RetroArch config from manual GamepadMapping structs (existing logic).
     fn generate_retroarch_config_manual(
         &self,
-        mappings: &[crate::models::GamepadMapping],
+        mappings: &[kairo_models::GamepadMapping],
     ) -> String {
-        use crate::gamepad::generate_retroarch_config;
+        use kairo_gamepad::generate_retroarch_config;
         generate_retroarch_config(mappings)
     }
 

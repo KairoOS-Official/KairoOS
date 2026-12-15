@@ -3,7 +3,7 @@
 // sig: FCS-SIG-2026:e2848c38514d22829359a8cedb77c1df2960c7ae3e946d90803516a68b87bd67
 // ─────────────────────────────────────────────────────────────
 
-use crate::models::GamepadMapping;
+use kairo_models::GamepadMapping;
 
 /// SDL3 button name → RetroArch config key (without player index)
 const SDL_TO_RA_BUTTONS: &[(&str, &str)] = &[
@@ -133,9 +133,7 @@ pub fn sdl_mapping_to_retroarch_lines(sdl_mapping: &str, player_index: usize) ->
 
 /// Generate RetroArch config from SDL3-detected controller mappings.
 /// Each detected controller with an SDL mapping is converted to RetroArch format.
-pub fn generate_retroarch_config_from_sdl(
-    controllers: &[crate::gamepad::DetectedController],
-) -> String {
+pub fn generate_retroarch_config_from_sdl(controllers: &[crate::DetectedController]) -> String {
     let mut lines = Vec::new();
 
     lines.push("# KaïroOS Arcade Station — Gamepad Mappings (SDL3 Auto-Detected)".to_string());
@@ -336,7 +334,7 @@ mod tests {
 
     #[test]
     fn test_generate_retroarch_config() {
-        let mappings = vec![crate::models::GamepadMapping {
+        let mappings = vec![kairo_models::GamepadMapping {
             player_index: 0,
             physical_joypad_index: Some(0),
             device_name: "Test Controller".into(),
