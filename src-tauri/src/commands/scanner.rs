@@ -1,7 +1,5 @@
+use kairo_core::{RomScanner, ScanStats};
 use std::path::{Path, PathBuf};
-use kairo_core::{
-    RomScanner, ScanStats,
-};
 use tauri::State;
 
 use super::AppState;
@@ -17,9 +15,11 @@ pub fn scan_roms_directory(
     } else {
         std::path::PathBuf::from(&path)
     };
-    let scanner = RomScanner::new(state.db.clone())
-        .with_hash_calculation(calculate_hashes.unwrap_or(false));
-    scanner.scan_directory(resolved_path).map_err(|e| e.to_string())
+    let scanner =
+        RomScanner::new(state.db.clone()).with_hash_calculation(calculate_hashes.unwrap_or(false));
+    scanner
+        .scan_directory(resolved_path)
+        .map_err(|e| e.to_string())
 }
 #[tauri::command]
 pub fn organize_game_into_franchise(

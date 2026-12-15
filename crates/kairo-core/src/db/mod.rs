@@ -1,11 +1,11 @@
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use thiserror::Error;
 
-use crate::models::{AppSettings, Collection, Emulator, Game, GameConfig, System};
 use crate::gamepad::{detect_controllers, generate_retroarch_config_from_sdl};
+use crate::models::{AppSettings, Collection, Emulator, Game, GameConfig, System};
 
 #[derive(Error, Debug)]
 pub enum DbError {
@@ -164,7 +164,10 @@ impl Database {
 
         // Migration douce si colonne franchise manquante dans une base existante
         let _ = conn.execute("ALTER TABLE games ADD COLUMN franchise TEXT;", []);
-        let _ = conn.execute("CREATE INDEX IF NOT EXISTS idx_games_franchise ON games(franchise);", []);
+        let _ = conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_games_franchise ON games(franchise);",
+            [],
+        );
 
         drop(conn);
         self.seed_defaults()?;
@@ -182,7 +185,13 @@ impl Database {
                     manufacturer: "Nintendo".into(),
                     generation: Some(3),
                     release_year: Some(1983),
-                    extensions: vec!["nes".into(), "fds".into(), "unif".into(), "zip".into(), "7z".into()],
+                    extensions: vec![
+                        "nes".into(),
+                        "fds".into(),
+                        "unif".into(),
+                        "zip".into(),
+                        "7z".into(),
+                    ],
                     icon: "gamepad-2".into(),
                     default_emulator_id: "retroarch".into(),
                     default_core: Some("fceumm_libretro.dll".into()),
@@ -195,7 +204,13 @@ impl Database {
                     manufacturer: "Nintendo".into(),
                     generation: Some(4),
                     release_year: Some(1990),
-                    extensions: vec!["sfc".into(), "smc".into(), "fig".into(), "zip".into(), "7z".into()],
+                    extensions: vec![
+                        "sfc".into(),
+                        "smc".into(),
+                        "fig".into(),
+                        "zip".into(),
+                        "7z".into(),
+                    ],
                     icon: "gamepad-2".into(),
                     default_emulator_id: "retroarch".into(),
                     default_core: Some("snes9x_libretro.dll".into()),
@@ -208,7 +223,13 @@ impl Database {
                     manufacturer: "Nintendo".into(),
                     generation: Some(5),
                     release_year: Some(1996),
-                    extensions: vec!["z64".into(), "n64".into(), "v64".into(), "zip".into(), "7z".into()],
+                    extensions: vec![
+                        "z64".into(),
+                        "n64".into(),
+                        "v64".into(),
+                        "zip".into(),
+                        "7z".into(),
+                    ],
                     icon: "box".into(),
                     default_emulator_id: "retroarch".into(),
                     default_core: Some("mupen64plus_next_libretro.dll".into()),
@@ -238,7 +259,11 @@ impl Database {
                     icon: "smartphone".into(),
                     default_emulator_id: "retroarch".into(),
                     default_core: Some("gambatte_libretro.dll".into()),
-                    folder_names: vec!["gbc".into(), "gameboy color".into(), "game boy color".into()],
+                    folder_names: vec![
+                        "gbc".into(),
+                        "gameboy color".into(),
+                        "game boy color".into(),
+                    ],
                 },
                 System {
                     id: "gba".into(),
@@ -251,7 +276,11 @@ impl Database {
                     icon: "smartphone".into(),
                     default_emulator_id: "retroarch".into(),
                     default_core: Some("mgba_libretro.dll".into()),
-                    folder_names: vec!["gba".into(), "gameboy advance".into(), "game boy advance".into()],
+                    folder_names: vec![
+                        "gba".into(),
+                        "gameboy advance".into(),
+                        "game boy advance".into(),
+                    ],
                 },
                 System {
                     id: "gamecube".into(),
@@ -260,7 +289,13 @@ impl Database {
                     manufacturer: "Nintendo".into(),
                     generation: Some(6),
                     release_year: Some(2001),
-                    extensions: vec!["iso".into(), "gcm".into(), "gcz".into(), "rvz".into(), "ciso".into()],
+                    extensions: vec![
+                        "iso".into(),
+                        "gcm".into(),
+                        "gcz".into(),
+                        "rvz".into(),
+                        "ciso".into(),
+                    ],
                     icon: "disc".into(),
                     default_emulator_id: "dolphin".into(),
                     default_core: None,
@@ -299,7 +334,14 @@ impl Database {
                     manufacturer: "Sony".into(),
                     generation: Some(5),
                     release_year: Some(1994),
-                    extensions: vec!["cue".into(), "bin".into(), "chd".into(), "pbp".into(), "iso".into(), "m3u".into()],
+                    extensions: vec![
+                        "cue".into(),
+                        "bin".into(),
+                        "chd".into(),
+                        "pbp".into(),
+                        "iso".into(),
+                        "m3u".into(),
+                    ],
                     icon: "disc".into(),
                     default_emulator_id: "retroarch".into(),
                     default_core: Some("swanstation_libretro.dll".into()),
@@ -312,7 +354,13 @@ impl Database {
                     manufacturer: "Sony".into(),
                     generation: Some(6),
                     release_year: Some(2000),
-                    extensions: vec!["iso".into(), "chd".into(), "bin".into(), "gz".into(), "elf".into()],
+                    extensions: vec![
+                        "iso".into(),
+                        "chd".into(),
+                        "bin".into(),
+                        "gz".into(),
+                        "elf".into(),
+                    ],
                     icon: "disc".into(),
                     default_emulator_id: "pcsx2".into(),
                     default_core: None,
@@ -329,7 +377,12 @@ impl Database {
                     icon: "disc".into(),
                     default_emulator_id: "rpcs3".into(),
                     default_core: None,
-                    folder_names: vec!["ps3".into(), "playstation3".into(), "playstation 3".into(), "ps3_games".into()],
+                    folder_names: vec![
+                        "ps3".into(),
+                        "playstation3".into(),
+                        "playstation 3".into(),
+                        "ps3_games".into(),
+                    ],
                 },
                 System {
                     id: "megadrive".into(),
@@ -338,11 +391,23 @@ impl Database {
                     manufacturer: "Sega".into(),
                     generation: Some(4),
                     release_year: Some(1988),
-                    extensions: vec!["md".into(), "gen".into(), "smd".into(), "bin".into(), "zip".into(), "7z".into()],
+                    extensions: vec![
+                        "md".into(),
+                        "gen".into(),
+                        "smd".into(),
+                        "bin".into(),
+                        "zip".into(),
+                        "7z".into(),
+                    ],
                     icon: "gamepad".into(),
                     default_emulator_id: "retroarch".into(),
                     default_core: Some("genesis_plus_gx_libretro.dll".into()),
-                    folder_names: vec!["megadrive".into(), "genesis".into(), "md".into(), "sega".into()],
+                    folder_names: vec![
+                        "megadrive".into(),
+                        "genesis".into(),
+                        "md".into(),
+                        "sega".into(),
+                    ],
                 },
                 System {
                     id: "dreamcast".into(),
@@ -368,7 +433,12 @@ impl Database {
                     icon: "joystick".into(),
                     default_emulator_id: "retroarch".into(),
                     default_core: Some("fbneo_libretro.dll".into()),
-                    folder_names: vec!["arcade".into(), "mame".into(), "fbneo".into(), "neogeo".into()],
+                    folder_names: vec![
+                        "arcade".into(),
+                        "mame".into(),
+                        "fbneo".into(),
+                        "neogeo".into(),
+                    ],
                 },
                 System {
                     id: "windows".into(),
@@ -381,7 +451,12 @@ impl Database {
                     icon: "monitor".into(),
                     default_emulator_id: "native".into(),
                     default_core: None,
-                    folder_names: vec!["windows".into(), "pc".into(), "pcgames".into(), "games".into()],
+                    folder_names: vec![
+                        "windows".into(),
+                        "pc".into(),
+                        "pcgames".into(),
+                        "games".into(),
+                    ],
                 },
             ];
 
@@ -503,13 +578,17 @@ impl Database {
         Ok(())
     }
 
-    pub fn get_gamepad_mappings(&self) -> std::result::Result<Vec<crate::models::GamepadMapping>, DbError> {
+    pub fn get_gamepad_mappings(
+        &self,
+    ) -> std::result::Result<Vec<crate::models::GamepadMapping>, DbError> {
         // 1. Lire gamepads.json uniquement pour une base réelle
         if !self.is_in_memory {
             let config_file = get_root_config_dir().join("gamepads.json");
             if config_file.exists() {
                 if let Ok(content) = std::fs::read_to_string(&config_file) {
-                    if let Ok(mappings) = serde_json::from_str::<Vec<crate::models::GamepadMapping>>(&content) {
+                    if let Ok(mappings) =
+                        serde_json::from_str::<Vec<crate::models::GamepadMapping>>(&content)
+                    {
                         return Ok(mappings);
                     }
                 }
@@ -531,7 +610,10 @@ impl Database {
         }
     }
 
-    pub fn save_gamepad_mappings(&self, mappings: &[crate::models::GamepadMapping]) -> std::result::Result<(), DbError> {
+    pub fn save_gamepad_mappings(
+        &self,
+        mappings: &[crate::models::GamepadMapping],
+    ) -> std::result::Result<(), DbError> {
         // 1. Sauvegarder en SQLite
         let conn = self.conn.lock().unwrap();
         let json_str = serde_json::to_string(mappings)?;
@@ -616,7 +698,10 @@ impl Database {
     }
 
     /// Generate RetroArch config from manual GamepadMapping structs (existing logic).
-    fn generate_retroarch_config_manual(&self, mappings: &[crate::models::GamepadMapping]) -> String {
+    fn generate_retroarch_config_manual(
+        &self,
+        mappings: &[crate::models::GamepadMapping],
+    ) -> String {
         use crate::gamepad::generate_retroarch_config;
         generate_retroarch_config(mappings)
     }
@@ -803,7 +888,11 @@ impl Database {
         }
     }
 
-    pub fn update_emulator_path(&self, id: &str, exe_path: Option<&str>) -> std::result::Result<(), DbError> {
+    pub fn update_emulator_path(
+        &self,
+        id: &str,
+        exe_path: Option<&str>,
+    ) -> std::result::Result<(), DbError> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "UPDATE emulators SET exe_path = ?1 WHERE id = ?2",
@@ -1011,7 +1100,10 @@ impl Database {
         Ok(games)
     }
 
-    pub fn get_recently_played_games(&self, limit: usize) -> std::result::Result<Vec<Game>, DbError> {
+    pub fn get_recently_played_games(
+        &self,
+        limit: usize,
+    ) -> std::result::Result<Vec<Game>, DbError> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
             "SELECT id, system_id, title, original_title, file_path, file_name, file_size,
@@ -1081,17 +1173,16 @@ impl Database {
                 play_time_seconds = play_time_seconds + ?1,
                 last_played = ?2
              WHERE id = ?3",
-            params![
-                duration_seconds as i64,
-                end_time.to_rfc3339(),
-                game_id
-            ],
+            params![duration_seconds as i64, end_time.to_rfc3339(), game_id],
         )?;
 
         Ok(())
     }
 
-    pub fn get_game_config(&self, game_id: &str) -> std::result::Result<Option<GameConfig>, DbError> {
+    pub fn get_game_config(
+        &self,
+        game_id: &str,
+    ) -> std::result::Result<Option<GameConfig>, DbError> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
             "SELECT id, game_id, emulator_id_override, custom_cli_args, custom_core,
@@ -1200,7 +1291,11 @@ impl Database {
         let created_at_str: String = row.get(24)?;
         let updated_at_str: String = row.get(25)?;
 
-        let last_played = last_played_str.and_then(|s| DateTime::parse_from_rfc3339(&s).ok().map(|dt| dt.with_timezone(&Utc)));
+        let last_played = last_played_str.and_then(|s| {
+            DateTime::parse_from_rfc3339(&s)
+                .ok()
+                .map(|dt| dt.with_timezone(&Utc))
+        });
         let created_at = DateTime::parse_from_rfc3339(&created_at_str)
             .map(|dt| dt.with_timezone(&Utc))
             .unwrap_or_else(|_| Utc::now());

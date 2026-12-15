@@ -79,7 +79,10 @@ impl AppPaths {
     /// Dossier racine du projet (uniquement utilisé en mode DEV comme fallback pour les templates)
     pub fn get_dev_project_dir() -> PathBuf {
         let cur = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        if cur.ends_with("src-tauri") || cur.ends_with("crates\\kairo-core") || cur.ends_with("crates/kairo-core") {
+        if cur.ends_with("src-tauri")
+            || cur.ends_with("crates\\kairo-core")
+            || cur.ends_with("crates/kairo-core")
+        {
             if let Some(parent) = cur.parent() {
                 if cur.ends_with("crates\\kairo-core") || cur.ends_with("crates/kairo-core") {
                     return parent.parent().unwrap_or(parent).to_path_buf();
@@ -93,7 +96,9 @@ impl AppPaths {
     /// Dossier racine du Studio KaïroOS (parent de Kairo/ : G:\.Pro\.Dev\GamesStudio\KairoOS)
     pub fn get_studio_root() -> PathBuf {
         let proj = Self::get_dev_project_dir();
-        proj.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| proj.clone())
+        proj.parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| proj.clone())
     }
 
     /// Dossier de travail rapide en direct (<studio>/.live)
@@ -142,7 +147,12 @@ impl AppPaths {
             // Copier les fichiers modèles depuis la configuration du projet.
             let dev_config = Self::get_dev_project_dir().join("config");
             if dev_config.exists() {
-                for file_name in &["settings.json", "gamepads.json", "emulators.json", "remote.json"] {
+                for file_name in &[
+                    "settings.json",
+                    "gamepads.json",
+                    "emulators.json",
+                    "remote.json",
+                ] {
                     let target_file = p.join(file_name);
                     let source_file = dev_config.join(file_name);
                     if !target_file.exists() && source_file.exists() {
@@ -167,7 +177,7 @@ impl AppPaths {
         }
     }
 
-    /// Dossier unique des thèmes en mode dev.
+    /// Dossiers de recherche des thèmes : `.live` (dev) puis thèmes officiels du studio.
     pub fn get_theme_search_dirs() -> Vec<PathBuf> {
         let mut dirs = Vec::new();
         if Self::uses_install_dir() {
@@ -176,6 +186,11 @@ impl AppPaths {
             let live_themes = Self::get_live_dir().join("themes");
             let _ = std::fs::create_dir_all(&live_themes);
             dirs.push(live_themes);
+            dirs.push(
+                Self::get_studio_root()
+                    .join("kairos-themes")
+                    .join("official"),
+            );
         }
         dirs
     }
@@ -261,7 +276,7 @@ impl AppPaths {
         }
     }
 
-    /// Dossier unique des plugins en mode dev.
+    /// Dossiers de recherche des plugins : `.live` (dev) puis plugins officiels du studio.
     pub fn get_plugins_search_dirs() -> Vec<PathBuf> {
         let mut dirs = Vec::new();
         if Self::uses_install_dir() {
@@ -270,6 +285,11 @@ impl AppPaths {
             let live_plugins = Self::get_live_dir().join("plugins");
             let _ = std::fs::create_dir_all(&live_plugins);
             dirs.push(live_plugins);
+            dirs.push(
+                Self::get_studio_root()
+                    .join("kairos-plugins")
+                    .join("official"),
+            );
         }
         dirs
     }
@@ -282,7 +302,11 @@ impl AppPaths {
         let formatted = format!("[{}] [{}] {}", now, level, msg);
         println!("{}", formatted);
         use std::io::Write;
-        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(log_file) {
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log_file)
+        {
             let _ = writeln!(file, "{}", formatted);
         }
     }

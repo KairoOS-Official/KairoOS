@@ -93,10 +93,7 @@ fn sdl_mapping_value_to_ra(value: &str) -> Option<String> {
 
 /// Convert an SDL3 gamecontrollerdb mapping string to RetroArch config lines for a player.
 /// Returns a vector of "key = \"value\"" lines (without the player index prefix).
-pub fn sdl_mapping_to_retroarch_lines(
-    sdl_mapping: &str,
-    player_index: usize,
-) -> Vec<String> {
+pub fn sdl_mapping_to_retroarch_lines(sdl_mapping: &str, player_index: usize) -> Vec<String> {
     let player = player_index + 1;
     let mut lines = Vec::new();
     let pairs = parse_sdl_mapping(sdl_mapping);
@@ -119,11 +116,12 @@ pub fn sdl_mapping_to_retroarch_lines(
         for &(sdl_axis, (ra_pos, ra_neg)) in SDL_TO_RA_AXES {
             if *sdl_name == sdl_axis {
                 if let Some(ra_value) = sdl_mapping_value_to_ra(value) {
-                    let key = if ra_value.starts_with('-') { ra_neg } else { ra_pos };
-                    lines.push(format!(
-                        "input_player{}_{} = \"{}\"",
-                        player, key, ra_value
-                    ));
+                    let key = if ra_value.starts_with('-') {
+                        ra_neg
+                    } else {
+                        ra_pos
+                    };
+                    lines.push(format!("input_player{}_{} = \"{}\"", player, key, ra_value));
                 }
                 break;
             }
@@ -325,9 +323,15 @@ mod tests {
     #[test]
     fn test_sdl_mapping_to_retroarch_lines() {
         let lines = sdl_mapping_to_retroarch_lines("a:b0,b:b1,x:b2,y:b3,start:b9", 0);
-        assert!(lines.iter().any(|l| l.contains("input_player1_a_btn = \"0\"")));
-        assert!(lines.iter().any(|l| l.contains("input_player1_b_btn = \"1\"")));
-        assert!(lines.iter().any(|l| l.contains("input_player1_start_btn = \"9\"")));
+        assert!(lines
+            .iter()
+            .any(|l| l.contains("input_player1_a_btn = \"0\"")));
+        assert!(lines
+            .iter()
+            .any(|l| l.contains("input_player1_b_btn = \"1\"")));
+        assert!(lines
+            .iter()
+            .any(|l| l.contains("input_player1_start_btn = \"9\"")));
     }
 
     #[test]

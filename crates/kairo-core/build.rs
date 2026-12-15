@@ -1,13 +1,18 @@
 fn main() {
     #[cfg(windows)]
     {
-        let arch = if std::env::var("CARGO_CFG_TARGET_ARCH").map(|a| a == "x86_64").unwrap_or(false) {
+        let arch = if std::env::var("CARGO_CFG_TARGET_ARCH")
+            .map(|a| a == "x86_64")
+            .unwrap_or(false)
+        {
             "x64"
         } else {
             "x86"
         };
         let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not set");
-        let native_dir = std::path::Path::new(&manifest_dir).join("native").join(arch);
+        let native_dir = std::path::Path::new(&manifest_dir)
+            .join("native")
+            .join(arch);
         println!("cargo:rustc-link-search=native={}", native_dir.display());
         println!("cargo:rustc-link-lib=sdl3");
 

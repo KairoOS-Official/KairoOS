@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
+use chrono::Utc;
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
-use chrono::Utc;
 use thiserror::Error;
 
 use crate::db::{Database, DbError};
@@ -156,7 +156,8 @@ impl Launcher {
                 if candidate_data.exists() {
                     std::borrow::Cow::Owned(candidate_data)
                 } else {
-                    let current_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+                    let current_dir =
+                        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
                     let candidate_cwd = current_dir.join(rom_path_raw);
                     if candidate_cwd.exists() {
                         std::borrow::Cow::Owned(candidate_cwd)
@@ -264,12 +265,8 @@ impl Launcher {
             game.file_path.clone()
         };
 
-        let processed_args = Self::format_cli_arguments(
-            &args_template,
-            &clean_rom_path,
-            &game.title,
-            &core_path,
-        );
+        let processed_args =
+            Self::format_cli_arguments(&args_template, &clean_rom_path, &game.title, &core_path);
 
         let parsed_tokens = Self::tokenize_arguments(&processed_args);
         for arg in parsed_tokens {
@@ -291,7 +288,9 @@ impl Launcher {
                         .unwrap_or_else(|_| local_cfg.to_string_lossy().to_string());
                     let clean = s.strip_prefix(r"\\?\").unwrap_or(&s);
                     cmd.arg(format!("--appendconfig={}", clean));
-                } else if let Ok(abs_cfg) = std::fs::canonicalize("emulators/RetroArch/kairo_gamepads.cfg") {
+                } else if let Ok(abs_cfg) =
+                    std::fs::canonicalize("emulators/RetroArch/kairo_gamepads.cfg")
+                {
                     let s = abs_cfg.to_string_lossy().to_string();
                     let clean = s.strip_prefix(r"\\?\").unwrap_or(&s);
                     cmd.arg(format!("--appendconfig={}", clean));
@@ -305,13 +304,16 @@ impl Launcher {
                 .unwrap_or_else(|| "none".into());
             match chosen_shader.as_str() {
                 "scanlines_light" => {
-                    cmd.arg("--set-shader").arg("shaders/shaders_glsl/scanline.glslp");
+                    cmd.arg("--set-shader")
+                        .arg("shaders/shaders_glsl/scanline.glslp");
                 }
                 "scanlines_strong" => {
-                    cmd.arg("--set-shader").arg("shaders/shaders_glsl/scanline-strong.glslp");
+                    cmd.arg("--set-shader")
+                        .arg("shaders/shaders_glsl/scanline-strong.glslp");
                 }
                 "crt_curved" => {
-                    cmd.arg("--set-shader").arg("shaders/shaders_glsl/crt-easymode.glslp");
+                    cmd.arg("--set-shader")
+                        .arg("shaders/shaders_glsl/crt-easymode.glslp");
                 }
                 "none" => {
                     cmd.arg("--set-shader").arg("none");
@@ -343,7 +345,6 @@ impl Launcher {
         Ok(cmd)
     }
 
-
     pub fn launch_game_by_id(&self, game_id: &str) -> Result<LaunchStatus, LauncherError> {
         {
             let status = self.status.read().unwrap();
@@ -362,10 +363,9 @@ impl Launcher {
             .get_game_by_id(game_id)?
             .ok_or_else(|| LauncherError::RomNotFound(format!("Jeu ID {}", game_id)))?;
 
-        let system = self
-            .db
-            .get_system_by_id(&game.system_id)?
-            .ok_or_else(|| LauncherError::EmulatorNotFound(format!("Système {}", game.system_id)))?;
+        let system = self.db.get_system_by_id(&game.system_id)?.ok_or_else(|| {
+            LauncherError::EmulatorNotFound(format!("Système {}", game.system_id))
+        })?;
 
         let config = self.db.get_game_config(game_id)?;
 
@@ -457,7 +457,10 @@ impl Launcher {
             }
 
             let end_time = Utc::now();
-            let duration = end_time.signed_duration_since(start_time).num_seconds().max(0) as u64;
+            let duration = end_time
+                .signed_duration_since(start_time)
+                .num_seconds()
+                .max(0) as u64;
 
             let _ = db_clone.record_play_session(&game_id_owned, duration, start_time, end_time);
 

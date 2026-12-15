@@ -1,28 +1,24 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-use crate::paths::AppPaths;
 use crate::db::Database;
 use crate::launcher::Launcher;
+use crate::paths::AppPaths;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum PluginType {
     Builtin,
     Official,
+    #[default]
     Community,
     Unverified,
-}
-
-impl Default for PluginType {
-    fn default() -> Self {
-        PluginType::Community
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -187,7 +183,8 @@ impl PluginManager {
         let path = Self::get_config_file_path();
         let mut records = if path.exists() {
             if let Ok(content) = std::fs::read_to_string(&path) {
-                serde_json::from_str::<HashMap<String, PluginConfigRecord>>(&content).unwrap_or_default()
+                serde_json::from_str::<HashMap<String, PluginConfigRecord>>(&content)
+                    .unwrap_or_default()
             } else {
                 HashMap::new()
             }
@@ -270,7 +267,10 @@ impl PluginManager {
                                         }
                                     }
                                     Err(e) => {
-                                        eprintln!("⚠️ [PluginManager] Erreur parsing manifest {:?}: {}", manifest_path, e);
+                                        eprintln!(
+                                            "⚠️ [PluginManager] Erreur parsing manifest {:?}: {}",
+                                            manifest_path, e
+                                        );
                                     }
                                 }
                             }
@@ -288,12 +288,10 @@ impl PluginManager {
         let config = Self::load_plugins_config();
         let mut processes = self.processes.lock().unwrap();
         // Nettoyer les processus terminés
-        processes.retain(|_id, proc| {
-            match proc.child.try_wait() {
-                Ok(Some(_)) => false,
-                Ok(None) => true,
-                Err(_) => false,
-            }
+        processes.retain(|_id, proc| match proc.child.try_wait() {
+            Ok(Some(_)) => false,
+            Ok(None) => true,
+            Err(_) => false,
         });
         let builtin = self.builtin_running.lock().unwrap();
 
@@ -349,7 +347,12 @@ impl PluginManager {
         });
 
         let is_running = if manifest.plugin_type == PluginType::Builtin {
-            *self.builtin_running.lock().unwrap().get(id).unwrap_or(&enabled)
+            *self
+                .builtin_running
+                .lock()
+                .unwrap()
+                .get(id)
+                .unwrap_or(&enabled)
         } else {
             self.processes.lock().unwrap().contains_key(id)
         };
@@ -374,7 +377,12 @@ impl PluginManager {
         if manifest.plugin_type == PluginType::Builtin {
             let config = Self::load_plugins_config();
             let enabled = config.get(id).map(|r| r.enabled).unwrap_or(true);
-            *self.builtin_running.lock().unwrap().get(id).unwrap_or(&enabled)
+            *self
+                .builtin_running
+                .lock()
+                .unwrap()
+                .get(id)
+                .unwrap_or(&enabled)
         } else {
             let mut processes = self.processes.lock().unwrap();
             if let Some(proc) = processes.get_mut(id) {
@@ -423,20 +431,33 @@ impl PluginManager {
                 "remote_server" => {
                     if let (Some(db), Some(launcher)) = (&self.db, &self.launcher) {
                         let cb = self.remote_event_callback.lock().unwrap().clone();
-                        let (_handle, shutdown_tx) = crate::remote::start_remote_server_with_shutdown(
-                            db.clone(),
-                            launcher.clone(),
-                            cb,
-                        );
-                        self.builtin_shutdown_txs.lock().unwrap().insert(id.to_string(), shutdown_tx);
+                        let (_handle, shutdown_tx) =
+                            crate::remote::start_remote_server_with_shutdown(
+                                db.clone(),
+                                launcher.clone(),
+                                cb,
+                            );
+                        self.builtin_shutdown_txs
+                            .lock()
+                            .unwrap()
+                            .insert(id.to_string(), shutdown_tx);
                     }
                 }
                 _ => {
-                    eprintln!("⚠️ [PluginManager] Type de service builtin inconnu: {}", service_type);
+                    eprintln!(
+                        "⚠️ [PluginManager] Type de service builtin inconnu: {}",
+                        service_type
+                    );
                 }
             }
-            self.builtin_running.lock().unwrap().insert(id.to_string(), true);
-            println!("✅ [PluginManager] Service builtin '{}' ({}) démarré.", id, service_type);
+            self.builtin_running
+                .lock()
+                .unwrap()
+                .insert(id.to_string(), true);
+            println!(
+                "✅ [PluginManager] Service builtin '{}' ({}) démarré.",
+                id, service_type
+            );
 
             // Découverte universelle : notifier l'hôte de ses contributeurs
             self.notify_host_of_contributions(id);
@@ -451,7 +472,10 @@ impl PluginManager {
 
         let entry_path = path.join(entry_rel);
         if !entry_path.exists() {
-            return Err(format!("Point d'entrée introuvable: {}", entry_path.display()));
+            return Err(format!(
+                "Point d'entrée introuvable: {}",
+                entry_path.display()
+            ));
         }
 
         let mut cmd = if entry_rel.ends_with(".js") {
@@ -487,15 +511,21 @@ impl PluginManager {
             AppPaths::log("ERROR", &err_msg);
             err_msg
         })?;
-        let stdin = child.stdin.take().ok_or("Impossible d'attacher stdin au plugin")?;
-        let stdout = child.stdout.take().ok_or("Impossible d'attacher stdout au plugin")?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or("Impossible d'attacher stdin au plugin")?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or("Impossible d'attacher stdout au plugin")?;
         let stderr = child.stderr.take();
 
         if let Some(err_stream) = stderr {
             let plugin_err_id = id.to_string();
             std::thread::spawn(move || {
                 let reader = BufReader::new(err_stream);
-                for line in reader.lines().flatten() {
+                for line in reader.lines().map_while(Result::ok) {
                     let trimmed = line.trim();
                     if !trimmed.is_empty() {
                         AppPaths::log("PLUGIN_STDERR", &format!("[{}] {}", plugin_err_id, trimmed));
@@ -505,10 +535,10 @@ impl PluginManager {
         }
 
         // Enregistre le processus supervisé
-        self.processes.lock().unwrap().insert(
-            id.to_string(),
-            RunningProcess { child, stdin },
-        );
+        self.processes
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), RunningProcess { child, stdin });
         AppPaths::log("INFO", &format!("Plugin '{}' lancé avec succès.", id));
 
         // Notifier si cet hôte a des contributions en attente
@@ -524,7 +554,7 @@ impl PluginManager {
 
         std::thread::spawn(move || {
             let reader = BufReader::new(stdout);
-            for line in reader.lines().flatten() {
+            for line in reader.lines().map_while(Result::ok) {
                 let trimmed = line.trim();
                 if trimmed.is_empty() {
                     continue;
@@ -555,7 +585,11 @@ impl PluginManager {
                                     );
                                     continue;
                                 }
-                                println!("📢 [Plugin Notification - {}] {:?}", plugin_id, val.get("message"));
+                                println!(
+                                    "📢 [Plugin Notification - {}] {:?}",
+                                    plugin_id,
+                                    val.get("message")
+                                );
                             }
                             _ => {}
                         }
@@ -564,7 +598,10 @@ impl PluginManager {
             }
         });
 
-        println!("✅ [PluginManager] Plugin '{}' lancé avec succès (processus enfant).", id);
+        println!(
+            "✅ [PluginManager] Plugin '{}' lancé avec succès (processus enfant).",
+            id
+        );
         Ok(())
     }
 
@@ -588,14 +625,20 @@ impl PluginManager {
             let mut processes = self.processes.lock().unwrap();
             if let Some(mut proc) = processes.remove(id) {
                 let _ = proc.child.kill();
-                println!("🛑 [PluginManager] Processus enfant du plugin '{}' terminé.", id);
+                println!(
+                    "🛑 [PluginManager] Processus enfant du plugin '{}' terminé.",
+                    id
+                );
             }
         }
 
         // Si c'est un service builtin : envoyer le signal d'arrêt
         if let Some(tx) = self.builtin_shutdown_txs.lock().unwrap().remove(id) {
             let _ = tx.send(());
-            println!("🛑 [PluginManager] Signal d'arrêt envoyé au service builtin '{}'.", id);
+            println!(
+                "🛑 [PluginManager] Signal d'arrêt envoyé au service builtin '{}'.",
+                id
+            );
         }
 
         {
@@ -632,10 +675,12 @@ impl PluginManager {
     /// Active un plugin et enregistre son activation
     pub fn enable_plugin(&self, id: &str) -> Result<(), String> {
         let mut config = Self::load_plugins_config();
-        let entry = config.entry(id.to_string()).or_insert_with(|| PluginConfigRecord {
-            enabled: true,
-            settings: HashMap::new(),
-        });
+        let entry = config
+            .entry(id.to_string())
+            .or_insert_with(|| PluginConfigRecord {
+                enabled: true,
+                settings: HashMap::new(),
+            });
         entry.enabled = true;
         Self::save_plugins_config(&config)?;
         self.start_plugin(id)?;
@@ -672,13 +717,19 @@ impl PluginManager {
     }
 
     /// Met à jour les paramètres de configuration d'un plugin
-    pub fn update_plugin_settings(&self, id: &str, new_settings: HashMap<String, Value>) -> Result<(), String> {
+    pub fn update_plugin_settings(
+        &self,
+        id: &str,
+        new_settings: HashMap<String, Value>,
+    ) -> Result<(), String> {
         let mut config = Self::load_plugins_config();
         {
-            let entry = config.entry(id.to_string()).or_insert_with(|| PluginConfigRecord {
-                enabled: true,
-                settings: HashMap::new(),
-            });
+            let entry = config
+                .entry(id.to_string())
+                .or_insert_with(|| PluginConfigRecord {
+                    enabled: true,
+                    settings: HashMap::new(),
+                });
             for (k, v) in new_settings {
                 entry.settings.insert(k, v);
             }
@@ -740,7 +791,10 @@ impl PluginManager {
                 if contributes.to.iter().any(|t| t == host_id) {
                     for point in &host_cfg.discovers {
                         let point_data = contributes.points.get(point).or_else(|| {
-                            contributes.points.get("points").and_then(|nested| nested.get(point))
+                            contributes
+                                .points
+                                .get("points")
+                                .and_then(|nested| nested.get(point))
                         });
                         if let Some(data) = point_data {
                             results.push(PluginContributionPayload {
@@ -782,11 +836,16 @@ impl PluginManager {
         if let Some(contributes) = &contrib_manifest.contributes {
             let manifests = Self::discover_manifests();
             for target_host_id in &contributes.to {
-                if let Some((host_manifest, _)) = manifests.iter().find(|(m, _)| &m.id == target_host_id) {
+                if let Some((host_manifest, _)) =
+                    manifests.iter().find(|(m, _)| &m.id == target_host_id)
+                {
                     if let Some(host_cfg) = &host_manifest.host {
                         for point in &host_cfg.discovers {
                             let point_data = contributes.points.get(point).or_else(|| {
-                                contributes.points.get("points").and_then(|nested| nested.get(point))
+                                contributes
+                                    .points
+                                    .get("points")
+                                    .and_then(|nested| nested.get(point))
                             });
                             if let Some(data) = point_data {
                                 let event = serde_json::json!({
@@ -847,8 +906,12 @@ impl PluginManager {
         let _ = Self::save_plugins_config(&config);
 
         // 3. Supprimer le dossier sur le disque
-        std::fs::remove_dir_all(&path).map_err(|e| format!("Échec de suppression du dossier: {}", e))?;
-        println!("🗑️ [PluginManager] Plugin '{}' désinstallé avec succès.", id);
+        std::fs::remove_dir_all(&path)
+            .map_err(|e| format!("Échec de suppression du dossier: {}", e))?;
+        println!(
+            "🗑️ [PluginManager] Plugin '{}' désinstallé avec succès.",
+            id
+        );
         Ok(())
     }
 
@@ -868,8 +931,14 @@ impl PluginManager {
                 Ok("Plugin redémarré avec succès".into())
             }
             "status" => {
-                let detail = self.get_plugin(id).ok_or_else(|| format!("Plugin '{}' introuvable", id))?;
-                let status_str = if detail.running { "Actif (running)" } else { "Arrêté (stopped)" };
+                let detail = self
+                    .get_plugin(id)
+                    .ok_or_else(|| format!("Plugin '{}' introuvable", id))?;
+                let status_str = if detail.running {
+                    "Actif (running)"
+                } else {
+                    "Arrêté (stopped)"
+                };
                 Ok(status_str.into())
             }
             custom => {
@@ -878,7 +947,9 @@ impl PluginManager {
                 if let Some(proc) = processes.get_mut(id) {
                     let msg = serde_json::json!({ "command": custom });
                     let msg_str = format!("{}\n", msg);
-                    proc.stdin.write_all(msg_str.as_bytes()).map_err(|e| e.to_string())?;
+                    proc.stdin
+                        .write_all(msg_str.as_bytes())
+                        .map_err(|e| e.to_string())?;
                     proc.stdin.flush().map_err(|e| e.to_string())?;
                     Ok(format!("Commande '{}' transmise au plugin", custom))
                 } else {
@@ -901,7 +972,11 @@ impl PluginManager {
 
         #[cfg(windows)]
         {
-            let cmd = format!("Expand-Archive -Path '{}' -DestinationPath '{}' -Force", zip_path, staging_dir.display());
+            let cmd = format!(
+                "Expand-Archive -Path '{}' -DestinationPath '{}' -Force",
+                zip_path,
+                staging_dir.display()
+            );
             let status = std::process::Command::new("powershell")
                 .args(["-Command", &cmd])
                 .status()
@@ -914,7 +989,8 @@ impl PluginManager {
         for entry in walkdir::WalkDir::new(&staging_dir).into_iter().flatten() {
             if entry.file_name() == "plugin.json" {
                 let content = std::fs::read_to_string(entry.path()).map_err(|e| e.to_string())?;
-                let manifest: PluginManifest = serde_json::from_str(&content).map_err(|e| e.to_string())?;
+                let manifest: PluginManifest =
+                    serde_json::from_str(&content).map_err(|e| e.to_string())?;
                 return Ok(manifest);
             }
         }
@@ -930,7 +1006,11 @@ impl PluginManager {
         let _ = std::fs::create_dir_all(&staging_dir);
 
         // Nettoyer l'URL au cas où c'est un lien d'arborescence GitHub (ex: https://github.com/user/repo/tree/main/subfolder)
-        let mut clean_url = url.trim().trim_end_matches(".git").trim_end_matches('/').to_string();
+        let mut clean_url = url
+            .trim()
+            .trim_end_matches(".git")
+            .trim_end_matches('/')
+            .to_string();
         if let Some(pos) = clean_url.find("/tree/") {
             clean_url = clean_url[..pos].to_string();
         }
@@ -938,13 +1018,16 @@ impl PluginManager {
 
         // 1. Tenter un clone avec git s'il est disponible
         let git_status = std::process::Command::new("git")
-            .args(["clone", "--depth", "1", &git_clone_url, staging_dir.to_str().unwrap()])
+            .args([
+                "clone",
+                "--depth",
+                "1",
+                &git_clone_url,
+                staging_dir.to_str().unwrap(),
+            ])
             .status();
 
-        let cloned = match git_status {
-            Ok(s) if s.success() => true,
-            _ => false,
-        };
+        let cloned = matches!(git_status, Ok(s) if s.success());
 
         // 2. Si git n'est pas disponible ou échoue, télécharger l'archive zip GitHub via PowerShell
         if !cloned {
@@ -961,7 +1044,9 @@ impl PluginManager {
                     .status()
                     .map_err(|e| format!("Échec du téléchargement du dépôt: {}", e))?;
                 if !status.success() {
-                    return Err("Échec du clonage Git et du téléchargement de l'archive GitHub".into());
+                    return Err(
+                        "Échec du clonage Git et du téléchargement de l'archive GitHub".into(),
+                    );
                 }
             }
         }
@@ -969,8 +1054,11 @@ impl PluginManager {
         for entry in walkdir::WalkDir::new(&staging_dir).into_iter().flatten() {
             if entry.file_name() == "plugin.json" {
                 let content = std::fs::read_to_string(entry.path()).map_err(|e| e.to_string())?;
-                let mut manifest: PluginManifest = serde_json::from_str(&content).map_err(|e| e.to_string())?;
-                if manifest.plugin_type != PluginType::Builtin && manifest.plugin_type != PluginType::Official {
+                let mut manifest: PluginManifest =
+                    serde_json::from_str(&content).map_err(|e| e.to_string())?;
+                if manifest.plugin_type != PluginType::Builtin
+                    && manifest.plugin_type != PluginType::Official
+                {
                     manifest.plugin_type = PluginType::Unverified;
                 }
                 return Ok(manifest);
@@ -1003,14 +1091,24 @@ impl PluginManager {
             }
         }
 
-        let src = found_dir.ok_or_else(|| "Fichiers de plugin non trouvés en staging".to_string())?;
+        let src =
+            found_dir.ok_or_else(|| "Fichiers de plugin non trouvés en staging".to_string())?;
         let _ = std::fs::remove_dir_all(&target_dir);
         AppPaths::copy_dir_recursive(&src, &target_dir).map_err(|e| e.to_string())?;
         let _ = std::fs::remove_dir_all(&staging_dir);
 
         if let Err(e) = self.enable_plugin(plugin_id) {
-            eprintln!("⚠️ [PluginManager] Plugin '{}' installé mais échec du démarrage: {}", plugin_id, e);
-            AppPaths::log("WARN", &format!("[PluginManager] Plugin '{}' installé mais échec du démarrage: {}", plugin_id, e));
+            eprintln!(
+                "⚠️ [PluginManager] Plugin '{}' installé mais échec du démarrage: {}",
+                plugin_id, e
+            );
+            AppPaths::log(
+                "WARN",
+                &format!(
+                    "[PluginManager] Plugin '{}' installé mais échec du démarrage: {}",
+                    plugin_id, e
+                ),
+            );
         }
         Ok(())
     }
@@ -1025,7 +1123,10 @@ impl PluginManager {
         for (manifest, _) in &manifests {
             if manifest.required {
                 if let Err(e) = self.start_plugin(&manifest.id) {
-                    let err_msg = format!("Erreur au démarrage prioritaire du plugin requis '{}': {}", manifest.id, e);
+                    let err_msg = format!(
+                        "Erreur au démarrage prioritaire du plugin requis '{}': {}",
+                        manifest.id, e
+                    );
                     eprintln!("⚠️ [PluginManager] {}", err_msg);
                     AppPaths::log("ERROR", &format!("[PluginManager] {}", err_msg));
                 }
@@ -1038,7 +1139,8 @@ impl PluginManager {
                 let is_enabled = config.get(&manifest.id).map(|r| r.enabled).unwrap_or(true);
                 if is_enabled {
                     if let Err(e) = self.start_plugin(&manifest.id) {
-                        let err_msg = format!("Erreur au démarrage du plugin '{}': {}", manifest.id, e);
+                        let err_msg =
+                            format!("Erreur au démarrage du plugin '{}': {}", manifest.id, e);
                         eprintln!("⚠️ [PluginManager] {}", err_msg);
                         AppPaths::log("ERROR", &format!("[PluginManager] {}", err_msg));
                     }
@@ -1054,22 +1156,18 @@ impl PluginManager {
     /// les relance automatiquement s'ils sont tombés et consigne l'incident dans les logs.
     pub fn start_watchdog_supervisor(&self) {
         let pm = self.clone();
-        std::thread::spawn(move || {
-            loop {
-                std::thread::sleep(std::time::Duration::from_secs(30));
-                let manifests = Self::discover_manifests();
-                for (manifest, _) in manifests {
-                    if manifest.required {
-                        if !pm.is_plugin_running(&manifest.id) {
-                            let warn_msg = format!(
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            let manifests = Self::discover_manifests();
+            for (manifest, _) in manifests {
+                if manifest.required && !pm.is_plugin_running(&manifest.id) {
+                    let warn_msg = format!(
                                 "[Watchdog] Le service requis '{}' était arrêté. Relance automatique effectuée.",
                                 manifest.id
                             );
-                            eprintln!("⚠️ {}", warn_msg);
-                            AppPaths::log("WARN", &warn_msg);
-                            let _ = pm.start_plugin(&manifest.id);
-                        }
-                    }
+                    eprintln!("⚠️ {}", warn_msg);
+                    AppPaths::log("WARN", &warn_msg);
+                    let _ = pm.start_plugin(&manifest.id);
                 }
             }
         });
@@ -1102,7 +1200,8 @@ mod tests {
             "sandbox": true
         }"#;
 
-        let manifest: PluginManifest = serde_json::from_str(raw).expect("Parsing valid plugin.json");
+        let manifest: PluginManifest =
+            serde_json::from_str(raw).expect("Parsing valid plugin.json");
         assert_eq!(manifest.id, "test-plugin");
         assert_eq!(manifest.plugin_type, PluginType::Community);
         assert_eq!(manifest.permissions.len(), 2);
@@ -1144,7 +1243,10 @@ mod tests {
         let host_manifest: PluginManifest = serde_json::from_str(host_json).unwrap();
         let host_cfg = host_manifest.host.unwrap();
         assert_eq!(host_cfg.protocol, "kairo-plugin-host-v1");
-        assert_eq!(host_cfg.discovers, vec!["remote_settings_page", "remote_api_routes"]);
+        assert_eq!(
+            host_cfg.discovers,
+            vec!["remote_settings_page", "remote_api_routes"]
+        );
 
         let contrib_json = r#"{
             "id": "my-achievements",
@@ -1199,7 +1301,8 @@ mod tests {
             "dependsOn": ["kairo-remote", "other-dep"]
         }"#;
 
-        let manifest: PluginManifest = serde_json::from_str(raw).expect("Parsing valid plugin.json");
+        let manifest: PluginManifest =
+            serde_json::from_str(raw).expect("Parsing valid plugin.json");
         assert_eq!(manifest.id, "dep-plugin");
         assert!(manifest.required);
         assert_eq!(manifest.depends_on, vec!["kairo-remote", "other-dep"]);
@@ -1211,15 +1314,21 @@ mod tests {
         // kairo-scraper est maintenant required: true
         let stop_res = pm.stop_plugin("kairo-scraper");
         assert!(stop_res.is_err());
-        assert!(stop_res.unwrap_err().contains("requis pour le bon fonctionnement"));
+        assert!(stop_res
+            .unwrap_err()
+            .contains("requis pour le bon fonctionnement"));
 
         let disable_res = pm.disable_plugin("kairo-scraper");
         assert!(disable_res.is_err());
-        assert!(disable_res.unwrap_err().contains("requis pour le bon fonctionnement"));
+        assert!(disable_res
+            .unwrap_err()
+            .contains("requis pour le bon fonctionnement"));
 
         let uninstall_res = pm.uninstall_plugin("kairo-scraper");
         assert!(uninstall_res.is_err());
-        assert!(uninstall_res.unwrap_err().contains("service requis ou système"));
+        assert!(uninstall_res
+            .unwrap_err()
+            .contains("service requis ou système"));
     }
 
     #[test]

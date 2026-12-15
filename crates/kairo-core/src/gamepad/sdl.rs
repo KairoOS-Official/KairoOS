@@ -17,6 +17,12 @@ pub struct SdlContext {
     _private: (),
 }
 
+impl Default for SdlContext {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SdlContext {
     pub fn new() -> Self {
         Self { _private: () }
@@ -28,20 +34,19 @@ impl SdlContext {
 pub fn init_sdl() -> Result<SdlContext, GamepadError> {
     let sdl = sdl3::init().map_err(|e| GamepadError::SdlInit(e.to_string()))?;
     let ptr = Box::into_raw(Box::new(sdl)) as usize;
-    SDL_CTX.set(ptr).map_err(|_| GamepadError::Sdl("SDL already initialized".into()))?;
+    SDL_CTX
+        .set(ptr)
+        .map_err(|_| GamepadError::Sdl("SDL already initialized".into()))?;
     Ok(SdlContext { _private: () })
 }
 
 fn get_sdl() -> Option<&'static Sdl> {
-    SDL_CTX
-        .get()
-        .map(|&ptr| unsafe { &*(ptr as *const Sdl) })
+    SDL_CTX.get().map(|&ptr| unsafe { &*(ptr as *const Sdl) })
 }
 
 fn gamepad_subsystem() -> Result<GamepadSubsystem, GamepadError> {
-    let sdl = get_sdl().ok_or_else(|| {
-        GamepadError::SubsystemUnavailable("SDL not initialized".into())
-    })?;
+    let sdl = get_sdl()
+        .ok_or_else(|| GamepadError::SubsystemUnavailable("SDL not initialized".into()))?;
     sdl.gamepad()
         .map_err(|e| GamepadError::SubsystemUnavailable(e.to_string()))
 }
@@ -88,16 +93,16 @@ pub fn load_gamecontrollerdb_mappings(path: &Path) -> Result<i32, GamepadError> 
     let gamepad = gamepad_subsystem()?;
     let count = gamepad
         .load_mappings(path)
-        .map_err(|e| GamepadError::Io(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())))?;
+        .map_err(|e| GamepadError::Io(std::io::Error::other(e.to_string())))?;
     Ok(count)
 }
 
 /// Add a single SDL gamecontrollerdb mapping string.
 pub fn add_mapping(mapping: &str) -> Result<(), GamepadError> {
     let gamepad = gamepad_subsystem()?;
-    gamepad.add_mapping(mapping).map_err(|e| {
-        GamepadError::Sdl(format!("Failed to add mapping: {:?}", e))
-    })?;
+    gamepad
+        .add_mapping(mapping)
+        .map_err(|e| GamepadError::Sdl(format!("Failed to add mapping: {:?}", e)))?;
     Ok(())
 }
 

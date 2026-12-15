@@ -1,6 +1,6 @@
+use kairo_core::Emulator;
 use std::fs;
 use std::path::PathBuf;
-use kairo_core::Emulator;
 use tauri::{State, Window};
 
 use super::AppState;
@@ -97,10 +97,15 @@ pub fn detect_installed_emulator(emu_id: &str) -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.exists())
 }
 #[tauri::command]
-pub fn get_emulator_catalog(state: State<'_, AppState>) -> Result<Vec<EmulatorCatalogItem>, String> {
+pub fn get_emulator_catalog(
+    state: State<'_, AppState>,
+) -> Result<Vec<EmulatorCatalogItem>, String> {
     let db_emus = state.db.get_emulators().unwrap_or_default();
     let get_db_path = |id: &str| -> Option<String> {
-        db_emus.iter().find(|e| e.id == id).and_then(|e| e.exe_path.clone())
+        db_emus
+            .iter()
+            .find(|e| e.id == id)
+            .and_then(|e| e.exe_path.clone())
     };
 
     let items = vec![
@@ -251,19 +256,31 @@ pub async fn download_emulator(
     emit_progress(5, "Initialisation...", None);
 
     // Fichier temporaire pour l'archive
-    let temp_archive = std::env::temp_dir().join(format!("kairo_{}_{}.7z", id, uuid::Uuid::new_v4()));
-    let temp_extract = std::env::temp_dir().join(format!("kairo_ext_{}_{}", id, uuid::Uuid::new_v4()));
+    let temp_archive =
+        std::env::temp_dir().join(format!("kairo_{}_{}.7z", id, uuid::Uuid::new_v4()));
+    let temp_extract =
+        std::env::temp_dir().join(format!("kairo_ext_{}_{}", id, uuid::Uuid::new_v4()));
     let _ = fs::create_dir_all(&temp_extract);
 
     emit_progress(15, "Téléchargement depuis la source officielle...", None);
 
     // Télécharger avec curl.exe
     let dl_status = std::process::Command::new("curl.exe")
-        .args(["-s", "-L", "--fail", "-o", temp_archive.to_str().unwrap(), url])
+        .args([
+            "-s",
+            "-L",
+            "--fail",
+            "-o",
+            temp_archive.to_str().unwrap(),
+            url,
+        ])
         .status()
         .map_err(|e| format!("Impossible de lancer curl.exe : {}", e))?;
 
-    if !dl_status.success() || !temp_archive.exists() || fs::metadata(&temp_archive).map(|m| m.len()).unwrap_or(0) == 0 {
+    if !dl_status.success()
+        || !temp_archive.exists()
+        || fs::metadata(&temp_archive).map(|m| m.len()).unwrap_or(0) == 0
+    {
         let _ = fs::remove_file(&temp_archive);
         let _ = fs::remove_dir_all(&temp_extract);
         let err = format!("Échec du téléchargement de l'émulateur {}", id);
@@ -275,7 +292,12 @@ pub async fn download_emulator(
 
     // Extraire avec tar.exe
     let ext_status = std::process::Command::new("tar.exe")
-        .args(["-xf", temp_archive.to_str().unwrap(), "-C", temp_extract.to_str().unwrap()])
+        .args([
+            "-xf",
+            temp_archive.to_str().unwrap(),
+            "-C",
+            temp_extract.to_str().unwrap(),
+        ])
         .status()
         .map_err(|e| format!("Impossible de lancer tar.exe : {}", e))?;
 
@@ -291,7 +313,12 @@ pub async fn download_emulator(
     let mut source_dir = temp_extract.clone();
     if let Ok(entries) = fs::read_dir(&temp_extract) {
         let entries_vec: Vec<_> = entries.filter_map(|e| e.ok()).collect();
-        if entries_vec.len() == 1 && entries_vec[0].file_type().map(|ft| ft.is_dir()).unwrap_or(false) {
+        if entries_vec.len() == 1
+            && entries_vec[0]
+                .file_type()
+                .map(|ft| ft.is_dir())
+                .unwrap_or(false)
+        {
             source_dir = entries_vec[0].path();
         }
     }
@@ -323,16 +350,33 @@ pub async fn download_emulator(
         for (core_name, core_url) in essential_cores {
             let core_zip = std::env::temp_dir().join(format!("kairo_core_{}.zip", core_name));
             if std::process::Command::new("curl.exe")
-                .args(["-s", "-L", "--fail", "-o", core_zip.to_str().unwrap(), core_url])
+                .args([
+                    "-s",
+                    "-L",
+                    "--fail",
+                    "-o",
+                    core_zip.to_str().unwrap(),
+                    core_url,
+                ])
                 .status()
                 .map(|s| s.success())
                 .unwrap_or(false)
             {
                 let _ = std::process::Command::new("tar.exe")
-                    .args(["-xf", core_zip.to_str().unwrap(), "-C", cores_dir.to_str().unwrap()])
+                    .args([
+                        "-xf",
+                        core_zip.to_str().unwrap(),
+                        "-C",
+                        cores_dir.to_str().unwrap(),
+                    ])
                     .status();
                 let _ = std::process::Command::new("tar.exe")
-                    .args(["-xf", core_zip.to_str().unwrap(), "-C", retro_cores_dir.to_str().unwrap()])
+                    .args([
+                        "-xf",
+                        core_zip.to_str().unwrap(),
+                        "-C",
+                        retro_cores_dir.to_str().unwrap(),
+                    ])
                     .status();
                 let _ = fs::remove_file(&core_zip);
             }
@@ -370,7 +414,9 @@ pub async fn download_emulator(
         .ok_or_else(|| "Émulateur introuvable après installation".into())
 }
 #[tauri::command]
-pub fn scan_and_auto_detect_emulators(state: State<'_, AppState>) -> Result<Vec<EmulatorCatalogItem>, String> {
+pub fn scan_and_auto_detect_emulators(
+    state: State<'_, AppState>,
+) -> Result<Vec<EmulatorCatalogItem>, String> {
     let supported = ["retroarch", "pcsx2", "dolphin", "ryujinx", "rpcs3"];
     for id in supported {
         if let Some(exe_path) = detect_installed_emulator(id) {

@@ -1,17 +1,22 @@
-﻿use std::path::PathBuf;
 use kairo_core::{Database, Launcher};
+use std::path::PathBuf;
 
 fn main() {
     println!("=== TEST DU LAUNCHER KAIRO-CORE ===");
     let appdata = std::env::var("APPDATA").unwrap();
-    let db_path = PathBuf::from(&appdata).join("com.kairo.os").join("kairo.db");
+    let db_path = PathBuf::from(&appdata)
+        .join("com.kairo.os")
+        .join("kairo.db");
     println!("DB Path: {:?}", db_path);
 
     let db = Database::open(&db_path).expect("Impossible d'ouvrir la DB");
     let games = db.get_all_games().expect("get_all_games");
     println!("Nombre de jeux en base: {}", games.len());
     for g in &games {
-        println!("- ID: {}, Titre: {}, Système: {}, ROM: {}", g.id, g.title, g.system_id, g.file_path);
+        println!(
+            "- ID: {}, Titre: {}, Système: {}, ROM: {}",
+            g.id, g.title, g.system_id, g.file_path
+        );
     }
 
     if let Some(game) = games.first() {

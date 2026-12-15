@@ -15,10 +15,10 @@ pub mod scanner;
 
 pub use db::{Database, DbError};
 pub use gamepad::{
-    add_mapping, detect_controllers, generate_retroarch_config,
-    generate_retroarch_config_from_sdl, init_sdl, load_gamecontrollerdb,
-    load_gamecontrollerdb_mappings, sdl_mapping_to_retroarch_lines,
-    DetectedController, GameControllerDbEntry, GamepadError, SdlContext,
+    add_mapping, detect_controllers, generate_retroarch_config, generate_retroarch_config_from_sdl,
+    init_sdl, load_gamecontrollerdb, load_gamecontrollerdb_mappings,
+    sdl_mapping_to_retroarch_lines, DetectedController, GameControllerDbEntry, GamepadError,
+    SdlContext,
 };
 pub use launcher::{Launcher, LauncherError};
 pub use models::*;
@@ -36,27 +36,38 @@ pub use scanner::RomScanner;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Utc;
     use std::fs::{self, File};
     use std::io::Write;
     use std::path::PathBuf;
-    use chrono::Utc;
     use tempfile::tempdir;
-
 
     #[test]
     fn test_db_init_and_seed() {
         let db = Database::open_in_memory().expect("Échec ouverture DB en mémoire");
         let systems = db.get_systems().expect("Échec récupération systèmes");
-        assert!(!systems.is_empty(), "Les systèmes par défaut doivent être injectés");
+        assert!(
+            !systems.is_empty(),
+            "Les systèmes par défaut doivent être injectés"
+        );
 
-        let snes = db.get_system_by_id("snes").expect("Erreur query").expect("SNES non trouvée");
+        let snes = db
+            .get_system_by_id("snes")
+            .expect("Erreur query")
+            .expect("SNES non trouvée");
         assert_eq!(snes.name, "Super Nintendo Entertainment System");
         assert!(snes.extensions.contains(&"sfc".to_string()));
 
         let emulators = db.get_emulators().expect("Échec récupération émulateurs");
-        assert!(!emulators.is_empty(), "Les émulateurs par défaut doivent être injectés");
+        assert!(
+            !emulators.is_empty(),
+            "Les émulateurs par défaut doivent être injectés"
+        );
 
-        let retroarch = db.get_emulator_by_id("retroarch").expect("Erreur").expect("RetroArch non trouvé");
+        let retroarch = db
+            .get_emulator_by_id("retroarch")
+            .expect("Erreur")
+            .expect("RetroArch non trouvé");
         assert_eq!(retroarch.name, "RetroArch");
     }
 
@@ -73,9 +84,9 @@ mod tests {
 
         db.save_app_settings(&custom).expect("Erreur save settings");
         let loaded = db.get_app_settings().expect("Erreur reload settings");
-        assert_eq!(loaded.fullscreen, true);
-        assert_eq!(loaded.always_on_top, true);
-        assert_eq!(loaded.kiosk_mode, true);
+        assert!(loaded.fullscreen);
+        assert!(loaded.always_on_top);
+        assert!(loaded.kiosk_mode);
     }
 
     #[test]
@@ -128,7 +139,8 @@ mod tests {
             deadzone: 0.15,
         };
 
-        db.save_gamepad_mappings(&[p1.clone(), p2.clone()]).expect("Sauvegarde gamepad");
+        db.save_gamepad_mappings(&[p1.clone(), p2.clone()])
+            .expect("Sauvegarde gamepad");
         let loaded = db.get_gamepad_mappings().expect("Chargement gamepad");
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded[0].player_index, 0);
@@ -170,13 +182,16 @@ mod tests {
 
         db.insert_game(&game).expect("Échec insertion jeu");
 
-        let fetched = db.get_game_by_id("game-1").expect("Erreur").expect("Jeu non trouvé");
+        let fetched = db
+            .get_game_by_id("game-1")
+            .expect("Erreur")
+            .expect("Jeu non trouvé");
         assert_eq!(fetched.title, "Super Mario World");
         assert_eq!(fetched.franchise, Some("Super Mario".into()));
-        assert_eq!(fetched.favorite, false);
+        assert!(!fetched.favorite);
 
         let is_fav = db.toggle_favorite("game-1").expect("Échec toggle");
-        assert_eq!(is_fav, true);
+        assert!(is_fav);
 
         let favs = db.get_favorite_games().expect("Échec get favs");
         assert_eq!(favs.len(), 1);
@@ -184,7 +199,8 @@ mod tests {
 
         let start = now;
         let end = now + chrono::Duration::seconds(120);
-        db.record_play_session("game-1", 120, start, end).expect("Échec record session");
+        db.record_play_session("game-1", 120, start, end)
+            .expect("Échec record session");
 
         let updated_game = db.get_game_by_id("game-1").expect("Erreur").unwrap();
         assert_eq!(updated_game.play_count, 1);
@@ -199,7 +215,9 @@ mod tests {
             "Super Mario World"
         );
         assert_eq!(
-            RomScanner::clean_game_title("Legend of Zelda, The - A Link to the Past (Europe) (En,Fr,De) (Rev 1).zip"),
+            RomScanner::clean_game_title(
+                "Legend of Zelda, The - A Link to the Past (Europe) (En,Fr,De) (Rev 1).zip"
+            ),
             "Legend of Zelda, The - A Link to the Past"
         );
         assert_eq!(
@@ -219,7 +237,7 @@ mod tests {
 
         let temp = tempdir().expect("Échec création temp dir");
         let mario_franchise_dir = temp.path().join("Super Mario");
-        
+
         let smw_dir = mario_franchise_dir.join("Super Mario World");
         fs::create_dir_all(&smw_dir).expect("Échec mkdir");
 
@@ -258,16 +276,24 @@ mod tests {
         assert_eq!(stats.games_added, 2);
         assert!(stats.systems_detected.contains(&"snes".to_string()));
         assert!(stats.systems_detected.contains(&"n64".to_string()));
-        assert!(stats.franchises_detected.contains(&"Super Mario".to_string()));
+        assert!(stats
+            .franchises_detected
+            .contains(&"Super Mario".to_string()));
 
-        let snes_game = db.get_game_by_path(&rom_snes.to_string_lossy()).expect("Query").unwrap();
+        let snes_game = db
+            .get_game_by_path(&rom_snes.to_string_lossy())
+            .expect("Query")
+            .unwrap();
         assert_eq!(snes_game.title, "Super Mario World (Édition Finale)");
         assert_eq!(snes_game.franchise, Some("Super Mario".into()));
         assert_eq!(snes_game.developer, Some("Nintendo EAD".into()));
         assert_eq!(snes_game.genre, Some("Plateforme 2D".into()));
         assert!(snes_game.cover_url.is_some());
 
-        let n64_game = db.get_game_by_path(&rom_n64.to_string_lossy()).expect("Query").unwrap();
+        let n64_game = db
+            .get_game_by_path(&rom_n64.to_string_lossy())
+            .expect("Query")
+            .unwrap();
         assert_eq!(n64_game.system_id, "n64");
         assert_eq!(n64_game.franchise, Some("Super Mario".into()));
     }
@@ -303,7 +329,7 @@ mod tests {
         if rom_path.exists() {
             let snes_system = db.get_system_by_id("snes").expect("query").unwrap();
             let retroarch_emu = db.get_emulator_by_id("retroarch").expect("query").unwrap();
-            
+
             let game = Game {
                 id: "snes-test".into(),
                 system_id: "snes".into(),
@@ -366,13 +392,28 @@ mod tests {
 
         let live_plugins = AppPaths::get_live_dir().join("plugins");
         let live_themes = AppPaths::get_live_dir().join("themes");
-        let official_plugins = AppPaths::get_studio_root().join("kairos-plugins").join("official");
-        let official_themes = AppPaths::get_studio_root().join("kairos-themes").join("official");
+        let official_plugins = AppPaths::get_studio_root()
+            .join("kairos-plugins")
+            .join("official");
+        let official_themes = AppPaths::get_studio_root()
+            .join("kairos-themes")
+            .join("official");
 
-        assert!(plugin_dirs.contains(&live_plugins), "live plugins must be present in search dirs");
-        assert!(plugin_dirs.contains(&official_plugins), "official plugins must be present in search dirs");
-        assert!(theme_dirs.contains(&live_themes), "live themes must be present in search dirs");
-        assert!(theme_dirs.contains(&official_themes), "official themes must be present in search dirs");
+        assert!(
+            plugin_dirs.contains(&live_plugins),
+            "live plugins must be present in search dirs"
+        );
+        assert!(
+            plugin_dirs.contains(&official_plugins),
+            "official plugins must be present in search dirs"
+        );
+        assert!(
+            theme_dirs.contains(&live_themes),
+            "live themes must be present in search dirs"
+        );
+        assert!(
+            theme_dirs.contains(&official_themes),
+            "official themes must be present in search dirs"
+        );
     }
 }
-

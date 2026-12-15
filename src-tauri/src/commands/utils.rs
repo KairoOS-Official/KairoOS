@@ -1,6 +1,5 @@
 use std::fs;
 
-
 /// Ouvre le dossier des journaux d'erreurs (logs) dans l'explorateur Windows
 #[tauri::command]
 pub fn open_logs_folder() -> Result<(), String> {
@@ -8,7 +7,9 @@ pub fn open_logs_folder() -> Result<(), String> {
     let _ = std::fs::create_dir_all(&logs_dir);
     #[cfg(windows)]
     {
-        let _ = std::process::Command::new("explorer").arg(&logs_dir).spawn();
+        let _ = std::process::Command::new("explorer")
+            .arg(&logs_dir)
+            .spawn();
     }
     Ok(())
 }

@@ -5,7 +5,11 @@ use super::AppState;
 
 #[tauri::command]
 pub fn get_app_mode(state: State<'_, AppState>) -> String {
-    state.app_mode.read().map(|m| m.clone()).unwrap_or_else(|_| "admin".to_string())
+    state
+        .app_mode
+        .read()
+        .map(|m| m.clone())
+        .unwrap_or_else(|_| "admin".to_string())
 }
 #[tauri::command]
 pub fn set_app_mode(
@@ -14,7 +18,11 @@ pub fn set_app_mode(
     state: State<'_, AppState>,
 ) -> Result<String, String> {
     let remote_cfg = RemoteConfig::load();
-    let current_mode = state.app_mode.read().map(|m| m.clone()).unwrap_or_else(|_| "admin".to_string());
+    let current_mode = state
+        .app_mode
+        .read()
+        .map(|m| m.clone())
+        .unwrap_or_else(|_| "admin".to_string());
 
     if current_mode == "kiosk" && mode == "admin" {
         // Validation du PIN pour passer de Kiosk à Admin

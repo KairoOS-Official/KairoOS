@@ -1,16 +1,19 @@
+use kairo_core::{Game, GameConfig, LocalGameMetadata, RomScanner};
 use std::fs;
 use std::path::Path;
-use kairo_core::{
-    Game, GameConfig,
-    LocalGameMetadata, RomScanner,
-};
 use tauri::State;
 
 use super::AppState;
 
 #[tauri::command]
-pub fn get_games_by_system(system_id: String, state: State<'_, AppState>) -> Result<Vec<Game>, String> {
-    state.db.get_games_by_system(&system_id).map_err(|e| e.to_string())
+pub fn get_games_by_system(
+    system_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<Game>, String> {
+    state
+        .db
+        .get_games_by_system(&system_id)
+        .map_err(|e| e.to_string())
 }
 #[tauri::command]
 pub fn get_all_games(state: State<'_, AppState>) -> Result<Vec<Game>, String> {
@@ -21,7 +24,10 @@ pub fn get_favorite_games(state: State<'_, AppState>) -> Result<Vec<Game>, Strin
     state.db.get_favorite_games().map_err(|e| e.to_string())
 }
 #[tauri::command]
-pub fn get_recent_games(limit: Option<usize>, state: State<'_, AppState>) -> Result<Vec<Game>, String> {
+pub fn get_recent_games(
+    limit: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<Vec<Game>, String> {
     state
         .db
         .get_recently_played_games(limit.unwrap_or(20))
@@ -32,17 +38,29 @@ pub fn get_game_details(
     game_id: String,
     state: State<'_, AppState>,
 ) -> Result<(Option<Game>, Option<GameConfig>), String> {
-    let game = state.db.get_game_by_id(&game_id).map_err(|e| e.to_string())?;
-    let config = state.db.get_game_config(&game_id).map_err(|e| e.to_string())?;
+    let game = state
+        .db
+        .get_game_by_id(&game_id)
+        .map_err(|e| e.to_string())?;
+    let config = state
+        .db
+        .get_game_config(&game_id)
+        .map_err(|e| e.to_string())?;
     Ok((game, config))
 }
 #[tauri::command]
 pub fn toggle_favorite(game_id: String, state: State<'_, AppState>) -> Result<bool, String> {
-    state.db.toggle_favorite(&game_id).map_err(|e| e.to_string())
+    state
+        .db
+        .toggle_favorite(&game_id)
+        .map_err(|e| e.to_string())
 }
 #[tauri::command]
 pub fn update_game_config(config: GameConfig, state: State<'_, AppState>) -> Result<(), String> {
-    state.db.upsert_game_config(&config).map_err(|e| e.to_string())
+    state
+        .db
+        .upsert_game_config(&config)
+        .map_err(|e| e.to_string())
 }
 #[tauri::command]
 pub fn save_local_game_metadata(
@@ -104,6 +122,7 @@ pub fn save_local_game_metadata(
     Ok(())
 }
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn add_manual_game(
     file_path: String,
     system_id: String,
@@ -131,9 +150,7 @@ pub fn add_manual_game(
         0
     };
 
-    let clean_title = title.unwrap_or_else(|| {
-        RomScanner::clean_game_title(&file_name)
-    });
+    let clean_title = title.unwrap_or_else(|| RomScanner::clean_game_title(&file_name));
 
     let short_id = uuid::Uuid::new_v4().to_string().replace('-', "");
     let id = format!("{}-{}", system_id, &short_id[..8]);

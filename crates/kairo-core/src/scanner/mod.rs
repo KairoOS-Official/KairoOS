@@ -1,8 +1,8 @@
+use chrono::Utc;
+use sha1::{Digest, Sha1};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use chrono::Utc;
-use sha1::{Digest, Sha1};
 use walkdir::WalkDir;
 
 use crate::db::{Database, DbError};
@@ -31,7 +31,9 @@ impl RomScanner {
         let mut stats = ScanStats::default();
 
         if !root.exists() {
-            stats.errors.push(format!("Le dossier {} n'existe pas", root.display()));
+            stats
+                .errors
+                .push(format!("Le dossier {} n'existe pas", root.display()));
             return Ok(stats);
         }
 
@@ -53,7 +55,10 @@ impl RomScanner {
 
             let file_name = match path.file_name().and_then(|n| n.to_str()) {
                 Some(name) => {
-                    if name.starts_with('.') || name.eq_ignore_ascii_case("desktop.ini") || name.eq_ignore_ascii_case("thumbs.db") {
+                    if name.starts_with('.')
+                        || name.eq_ignore_ascii_case("desktop.ini")
+                        || name.eq_ignore_ascii_case("thumbs.db")
+                    {
                         continue;
                     }
                     name
@@ -67,7 +72,14 @@ impl RomScanner {
                 .unwrap_or("")
                 .to_lowercase();
 
-            if ext.is_empty() || ext == "json" || ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "webp" || ext == "txt" {
+            if ext.is_empty()
+                || ext == "json"
+                || ext == "png"
+                || ext == "jpg"
+                || ext == "jpeg"
+                || ext == "webp"
+                || ext == "txt"
+            {
                 continue;
             }
 
@@ -86,10 +98,11 @@ impl RomScanner {
                     .to_string();
 
                 let temp_clean = Self::clean_game_title(file_name);
-                let safe_title = temp_clean.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
+                let safe_title =
+                    temp_clean.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
 
                 let mut actual_path = path.to_path_buf();
-                
+
                 if let Some(parent) = path.parent() {
                     let parent_name = parent.file_name().and_then(|n| n.to_str()).unwrap_or("");
                     if parent_name != safe_title && parent_name != raw_title {
@@ -101,11 +114,11 @@ impl RomScanner {
                         }
                     }
                 }
-                
+
                 let path_to_use = actual_path.as_path();
                 let file_path_str = path_to_use.to_string_lossy().to_string();
                 let file_size = actual_path.metadata().map(|m| m.len()).unwrap_or(0);
-                
+
                 // 1. Lire les métadonnées locales adjacentes (.json / metadata.json / kairo.json)
                 // Filtrer si le JSON appartient manifestement à une autre console (anti-collision)
                 let local_meta = Self::read_adjacent_metadata(path_to_use).filter(|m| {
@@ -161,7 +174,9 @@ impl RomScanner {
                             existing_game.franchise = franchise;
                             changed = true;
                         }
-                        if local_cover.is_some() && existing_game.cover_url.as_ref() != local_cover.as_ref() {
+                        if local_cover.is_some()
+                            && existing_game.cover_url.as_ref() != local_cover.as_ref()
+                        {
                             existing_game.cover_url = local_cover;
                             changed = true;
                         }
@@ -174,11 +189,14 @@ impl RomScanner {
                                 existing_game.genre = meta.genre.clone();
                                 changed = true;
                             }
-                            if meta.developer.is_some() && existing_game.developer != meta.developer {
+                            if meta.developer.is_some() && existing_game.developer != meta.developer
+                            {
                                 existing_game.developer = meta.developer.clone();
                                 changed = true;
                             }
-                            if meta.release_date.is_some() && existing_game.release_date != meta.release_date {
+                            if meta.release_date.is_some()
+                                && existing_game.release_date != meta.release_date
+                            {
                                 existing_game.release_date = meta.release_date.clone();
                                 changed = true;
                             }
@@ -262,10 +280,10 @@ impl RomScanner {
         for sys in systems {
             for folder in &sys.folder_names {
                 let folder_lower = folder.to_lowercase();
-                if parent_dirs.iter().any(|p| p == &folder_lower) {
-                    if sys.extensions.iter().any(|e| e.eq_ignore_ascii_case(ext)) {
-                        return Some(sys);
-                    }
+                if parent_dirs.iter().any(|p| p == &folder_lower)
+                    && sys.extensions.iter().any(|e| e.eq_ignore_ascii_case(ext))
+                {
+                    return Some(sys);
                 }
             }
         }
@@ -282,7 +300,10 @@ impl RomScanner {
 
         if !matching_systems.is_empty() {
             for sys in &matching_systems {
-                if parent_dirs.iter().any(|p| p.contains(&sys.id) || p.contains(&sys.short_name.to_lowercase())) {
+                if parent_dirs
+                    .iter()
+                    .any(|p| p.contains(&sys.id) || p.contains(&sys.short_name.to_lowercase()))
+                {
                     return Some(sys);
                 }
             }
@@ -363,22 +384,40 @@ impl RomScanner {
 
         let title_lower = title.to_lowercase();
 
-        if parent_name.contains("mario") || title_lower.contains("mario") || title_lower.contains("luigi") || title_lower.contains("wario") || title_lower.contains("yoshi") {
+        if parent_name.contains("mario")
+            || title_lower.contains("mario")
+            || title_lower.contains("luigi")
+            || title_lower.contains("wario")
+            || title_lower.contains("yoshi")
+        {
             return Some("Super Mario".into());
         }
-        if parent_name.contains("zelda") || title_lower.contains("zelda") || title_lower.contains("link") {
+        if parent_name.contains("zelda")
+            || title_lower.contains("zelda")
+            || title_lower.contains("link")
+        {
             return Some("The Legend of Zelda".into());
         }
-        if parent_name.contains("pokemon") || parent_name.contains("pokémon") || title_lower.contains("pokemon") || title_lower.contains("pokémon") {
+        if parent_name.contains("pokemon")
+            || parent_name.contains("pokémon")
+            || title_lower.contains("pokemon")
+            || title_lower.contains("pokémon")
+        {
             return Some("Pokémon".into());
         }
         if parent_name.contains("sonic") || title_lower.contains("sonic") {
             return Some("Sonic The Hedgehog".into());
         }
-        if title_lower.contains("street fighter") || title_lower.contains("tekken") || title_lower.contains("mortal kombat") {
+        if title_lower.contains("street fighter")
+            || title_lower.contains("tekken")
+            || title_lower.contains("mortal kombat")
+        {
             return Some("Jeux de Combat / Versus".into());
         }
-        if title_lower.contains("final fantasy") || title_lower.contains("dragon quest") || title_lower.contains("chrono") {
+        if title_lower.contains("final fantasy")
+            || title_lower.contains("dragon quest")
+            || title_lower.contains("chrono")
+        {
             return Some("Grands RPGs".into());
         }
 
@@ -399,18 +438,27 @@ impl RomScanner {
 
         let source_path = PathBuf::from(&game.file_path);
         if !source_path.exists() {
-            return Err(DbError::NotFound(format!("Fichier ROM introuvable: {}", game.file_path)));
+            return Err(DbError::NotFound(format!(
+                "Fichier ROM introuvable: {}",
+                game.file_path
+            )));
         }
 
-        let franchise_safe_name = franchise_name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
-        let game_folder_name = Self::clean_game_title(&game.file_name).replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
-        
+        let franchise_safe_name =
+            franchise_name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
+        let game_folder_name = Self::clean_game_title(&game.file_name)
+            .replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
+
         // Structure : roms/<Franchise>/<NomDuJeu>/
-        let target_game_dir = target_base_dir.join(&franchise_safe_name).join(&game_folder_name);
-        fs::create_dir_all(&target_game_dir).map_err(|e| DbError::Sqlite(rusqlite::Error::InvalidPath(e.to_string().into())))?;
+        let target_game_dir = target_base_dir
+            .join(&franchise_safe_name)
+            .join(&game_folder_name);
+        fs::create_dir_all(&target_game_dir)
+            .map_err(|e| DbError::Sqlite(rusqlite::Error::InvalidPath(e.to_string().into())))?;
 
         let new_rom_path = target_game_dir.join(&game.file_name);
-        fs::copy(&source_path, &new_rom_path).map_err(|e| DbError::Sqlite(rusqlite::Error::InvalidPath(e.to_string().into())))?;
+        fs::copy(&source_path, &new_rom_path)
+            .map_err(|e| DbError::Sqlite(rusqlite::Error::InvalidPath(e.to_string().into())))?;
 
         // 1. Écrire le fichier metadata.json dans le sous-dossier
         let json_meta = LocalGameMetadata {
@@ -436,17 +484,20 @@ impl RomScanner {
         let _ = fs::write(&meta_path, meta_json_str);
 
         // 2. Écrire le fichier config.json dans le sous-dossier
-        let cfg = self.db.get_game_config(game_id)?.unwrap_or_else(|| GameConfig {
-            id: format!("cfg-{}", game.id),
-            game_id: game.id.clone(),
-            emulator_id_override: None,
-            custom_cli_args: None,
-            custom_core: None,
-            screen_ratio: None,
-            shader: None,
-            auto_save_state: true,
-            forced_fullscreen: None,
-        });
+        let cfg = self
+            .db
+            .get_game_config(game_id)?
+            .unwrap_or_else(|| GameConfig {
+                id: format!("cfg-{}", game.id),
+                game_id: game.id.clone(),
+                emulator_id_override: None,
+                custom_cli_args: None,
+                custom_core: None,
+                screen_ratio: None,
+                shader: None,
+                auto_save_state: true,
+                forced_fullscreen: None,
+            });
         let config_path = target_game_dir.join("config.json");
         if let Ok(cfg_json_str) = serde_json::to_string_pretty(&cfg) {
             let _ = fs::write(&config_path, cfg_json_str);
@@ -477,16 +528,16 @@ impl RomScanner {
         }
 
         let known_tags = [
-            "usa", "europe", "japan", "world", "france", "germany", "spain", "italy",
-            "en", "fr", "de", "es", "it", "ja", "rev", "v1.", "v2.", "beta", "proto",
-            "unl", "promo", "demo", "sample", "alt", "track"
+            "usa", "europe", "japan", "world", "france", "germany", "spain", "italy", "en", "fr",
+            "de", "es", "it", "ja", "rev", "v1.", "v2.", "beta", "proto", "unl", "promo", "demo",
+            "sample", "alt", "track",
         ];
 
         while let Some(start) = title.find('(') {
             if let Some(end) = title[start..].find(')') {
                 let tag_inside = &title[start + 1..start + end].to_lowercase();
                 let is_known = known_tags.iter().any(|k| tag_inside.contains(k));
-                
+
                 if is_known || tag_inside.contains(',') || tag_inside.contains("disc") {
                     title.replace_range(start..start + end + 1, "");
                 } else {

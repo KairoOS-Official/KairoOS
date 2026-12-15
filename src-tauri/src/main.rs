@@ -9,4 +9,3 @@
 fn main() {
     kairo_app_lib::run();
 }
-

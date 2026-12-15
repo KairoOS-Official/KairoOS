@@ -11,7 +11,9 @@ pub fn get_themes(state: State<'_, AppState>) -> Result<Vec<kairo_core::Theme>, 
     let search_dirs = kairo_core::AppPaths::get_theme_search_dirs();
     let mut themes = Vec::new();
     let mut seen_ids = std::collections::HashSet::new();
-    let active_theme_id = state.db.get_app_settings()
+    let active_theme_id = state
+        .db
+        .get_app_settings()
         .map(|s| s.theme)
         .unwrap_or_else(|_| "kairo-default".into());
 
@@ -22,7 +24,9 @@ pub fn get_themes(state: State<'_, AppState>) -> Result<Vec<kairo_core::Theme>, 
                     let theme_json_path = entry.path().join("theme.json");
                     if theme_json_path.exists() {
                         if let Ok(content) = std::fs::read_to_string(&theme_json_path) {
-                            if let Ok(mut theme) = serde_json::from_str::<kairo_core::Theme>(&content) {
+                            if let Ok(mut theme) =
+                                serde_json::from_str::<kairo_core::Theme>(&content)
+                            {
                                 if seen_ids.contains(&theme.id) {
                                     continue;
                                 }
@@ -30,22 +34,31 @@ pub fn get_themes(state: State<'_, AppState>) -> Result<Vec<kairo_core::Theme>, 
 
                                 let index_html = entry.path().join("index.html");
                                 if index_html.exists() {
-                                    theme.entry_path = Some(index_html.to_string_lossy().to_string());
+                                    theme.entry_path =
+                                        Some(index_html.to_string_lossy().to_string());
                                     theme.theme_type = Some("custom-code".into());
                                 } else if theme.theme_type.is_none() {
                                     theme.theme_type = Some("built-in".into());
                                 }
 
-                                for ext in &["preview.png", "preview.jpg", "preview.jpeg", "preview.webp", "preview.svg"] {
+                                for ext in &[
+                                    "preview.png",
+                                    "preview.jpg",
+                                    "preview.jpeg",
+                                    "preview.webp",
+                                    "preview.svg",
+                                ] {
                                     let preview_file = entry.path().join(ext);
                                     if preview_file.exists() {
-                                        theme.preview_url = Some(preview_file.to_string_lossy().to_string());
+                                        theme.preview_url =
+                                            Some(preview_file.to_string_lossy().to_string());
                                         break;
                                     }
                                 }
 
                                 theme.is_active = theme.id == active_theme_id
-                                    || (active_theme_id == "arcade-light" && theme.id == "kairo-default");
+                                    || (active_theme_id == "arcade-light"
+                                        && theme.id == "kairo-default");
                                 themes.push(theme);
                             }
                         }
@@ -62,12 +75,13 @@ pub fn get_themes(state: State<'_, AppState>) -> Result<Vec<kairo_core::Theme>, 
     }
 
     if themes.is_empty() {
-        let mut def = kairo_core::Theme::default();
-        def.id = "kairo-default".into();
-        def.name = "Kaïro OS".into();
-        def.theme_type = Some("built-in".into());
-        def.is_active = true;
-        themes.push(def);
+        themes.push(kairo_core::Theme {
+            id: "kairo-default".into(),
+            name: "Kaïro OS".into(),
+            theme_type: Some("built-in".into()),
+            is_active: true,
+            ..Default::default()
+        });
     }
 
     Ok(themes)
@@ -89,7 +103,7 @@ pub fn get_theme(id: String) -> Result<kairo_core::Theme, String> {
     }
     let content = std::fs::read_to_string(&theme_json).map_err(|e| e.to_string())?;
     let mut theme: kairo_core::Theme = serde_json::from_str(&content).map_err(|e| e.to_string())?;
-    
+
     let index_html = theme_dir.join("index.html");
     if index_html.exists() {
         theme.entry_path = Some(index_html.to_string_lossy().to_string());
@@ -98,7 +112,13 @@ pub fn get_theme(id: String) -> Result<kairo_core::Theme, String> {
         theme.theme_type = Some("built-in".into());
     }
 
-    for ext in &["preview.png", "preview.jpg", "preview.jpeg", "preview.webp", "preview.svg"] {
+    for ext in &[
+        "preview.png",
+        "preview.jpg",
+        "preview.jpeg",
+        "preview.webp",
+        "preview.svg",
+    ] {
         let preview_file = theme_dir.join(ext);
         if preview_file.exists() {
             theme.preview_url = Some(preview_file.to_string_lossy().to_string());
@@ -109,19 +129,30 @@ pub fn get_theme(id: String) -> Result<kairo_core::Theme, String> {
 }
 /// Définit le thème actif et met à jour settings.json
 #[tauri::command]
-pub fn set_theme(id: String, window: tauri::Window, state: State<'_, AppState>) -> Result<kairo_core::Theme, String> {
+pub fn set_theme(
+    id: String,
+    window: tauri::Window,
+    state: State<'_, AppState>,
+) -> Result<kairo_core::Theme, String> {
     use tauri::Emitter;
     let theme = get_theme(id.clone())?;
     let mut settings = state.db.get_app_settings().map_err(|e| e.to_string())?;
     settings.theme = id.clone();
-    state.db.save_app_settings(&settings).map_err(|e| e.to_string())?;
+    state
+        .db
+        .save_app_settings(&settings)
+        .map_err(|e| e.to_string())?;
     let _ = window.emit("kairo://theme-changed", &id);
     let _ = window.emit("kairo://settings-updated", &settings);
     Ok(theme)
 }
 /// Sauvegarde les modifications complètes d'un thème (couleurs, disposition, polices)
 #[tauri::command]
-pub fn save_theme(mut theme: kairo_core::Theme, window: tauri::Window, state: State<'_, AppState>) -> Result<kairo_core::Theme, String> {
+pub fn save_theme(
+    mut theme: kairo_core::Theme,
+    window: tauri::Window,
+    state: State<'_, AppState>,
+) -> Result<kairo_core::Theme, String> {
     use tauri::Emitter;
     let themes_dir = resolve_themes_dir();
     let theme_dir = themes_dir.join(&theme.id);
@@ -132,7 +163,13 @@ pub fn save_theme(mut theme: kairo_core::Theme, window: tauri::Window, state: St
     let json_content = serde_json::to_string_pretty(&theme).map_err(|e| e.to_string())?;
     std::fs::write(&theme_json, json_content).map_err(|e| e.to_string())?;
 
-    for ext in &["preview.png", "preview.jpg", "preview.jpeg", "preview.webp", "preview.svg"] {
+    for ext in &[
+        "preview.png",
+        "preview.jpg",
+        "preview.jpeg",
+        "preview.webp",
+        "preview.svg",
+    ] {
         let preview_file = theme_dir.join(ext);
         if preview_file.exists() {
             theme.preview_url = Some(preview_file.to_string_lossy().to_string());
@@ -142,7 +179,10 @@ pub fn save_theme(mut theme: kairo_core::Theme, window: tauri::Window, state: St
 
     let mut settings = state.db.get_app_settings().map_err(|e| e.to_string())?;
     settings.theme = theme.id.clone();
-    state.db.save_app_settings(&settings).map_err(|e| e.to_string())?;
+    state
+        .db
+        .save_app_settings(&settings)
+        .map_err(|e| e.to_string())?;
 
     let _ = window.emit("kairo://theme-updated", &theme.id);
     let _ = window.emit("kairo://theme-changed", &theme.id);
@@ -152,7 +192,12 @@ pub fn save_theme(mut theme: kairo_core::Theme, window: tauri::Window, state: St
 }
 /// Crée un nouveau thème personnalisé dans le dossier themes/ (avec code complet ou stylistique)
 #[tauri::command]
-pub fn create_theme(id: String, name: String, with_code: Option<bool>, _state: State<'_, AppState>) -> Result<kairo_core::Theme, String> {
+pub fn create_theme(
+    id: String,
+    name: String,
+    with_code: Option<bool>,
+    _state: State<'_, AppState>,
+) -> Result<kairo_core::Theme, String> {
     let clean_id = id.trim().to_lowercase().replace(' ', "-");
     if clean_id.is_empty() {
         return Err("Identifiant de thème invalide".into());
@@ -166,19 +211,27 @@ pub fn create_theme(id: String, name: String, with_code: Option<bool>, _state: S
 
     let is_code_theme = with_code.unwrap_or(false);
 
-    let mut theme = kairo_core::Theme::default();
-    theme.id = clean_id.clone();
-    theme.name = if name.trim().is_empty() { "Nouveau Thème".into() } else { name };
-    theme.author = "Utilisateur".into();
-    theme.version = "1.0.0".into();
-    theme.description = if is_code_theme {
-        "Thème avec code complet (HTML, CSS, JavaScript / Vite / React)".into()
-    } else {
-        "Thème personnalisé créé dans KaïroOS".into()
+    let mut theme = kairo_core::Theme {
+        id: clean_id.clone(),
+        name: if name.trim().is_empty() {
+            "Nouveau Thème".into()
+        } else {
+            name
+        },
+        author: "Utilisateur".into(),
+        version: "1.0.0".into(),
+        description: if is_code_theme {
+            "Thème avec code complet (HTML, CSS, JavaScript / Vite / React)".into()
+        } else {
+            "Thème personnalisé créé dans KaïroOS".into()
+        },
+        theme_type: if is_code_theme {
+            Some("custom-code".into())
+        } else {
+            None
+        },
+        ..Default::default()
     };
-    if is_code_theme {
-        theme.theme_type = Some("custom-code".into());
-    }
 
     let theme_json = theme_dir.join("theme.json");
     let json_content = serde_json::to_string_pretty(&theme).map_err(|e| e.to_string())?;
@@ -573,7 +626,10 @@ pub fn open_themes_folder() -> Result<(), String> {
 }
 /// Télécharge un thème depuis le store GitHub et l'installe dans `themes/{theme_id}`
 #[tauri::command]
-pub fn download_community_theme(theme_id: String, zip_url: String) -> Result<kairo_core::Theme, String> {
+pub fn download_community_theme(
+    theme_id: String,
+    zip_url: String,
+) -> Result<kairo_core::Theme, String> {
     let themes_dir = resolve_themes_dir();
     let target_dir = themes_dir.join(&theme_id);
     let _ = std::fs::create_dir_all(&target_dir);

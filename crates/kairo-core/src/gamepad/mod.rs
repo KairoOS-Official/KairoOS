@@ -8,8 +8,12 @@ pub mod mapping;
 pub mod sdl;
 
 pub use db::{load_gamecontrollerdb, GameControllerDbEntry};
-pub use mapping::{generate_retroarch_config, generate_retroarch_config_from_sdl, sdl_mapping_to_retroarch_lines};
-pub use sdl::{add_mapping, detect_controllers, init_sdl, load_gamecontrollerdb_mappings, SdlContext};
+pub use mapping::{
+    generate_retroarch_config, generate_retroarch_config_from_sdl, sdl_mapping_to_retroarch_lines,
+};
+pub use sdl::{
+    add_mapping, detect_controllers, init_sdl, load_gamecontrollerdb_mappings, SdlContext,
+};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;

@@ -4,28 +4,28 @@ use serde::{Deserialize, Serialize};
 /// Représente une console / système de jeu supporté par KaïroOS
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct System {
-    pub id: String,                    // ex: "nes", "snes", "ps1", "ps2", "ps3", "switch", "gamecube", "wii", "n64", "gba", "arcade", "windows"
-    pub name: String,                  // ex: "Super Nintendo", "Nintendo Switch", "PlayStation 2"
-    pub short_name: String,            // ex: "SNES", "Switch", "PS2"
-    pub manufacturer: String,          // ex: "Nintendo", "Sony", "Sega", "Microsoft"
-    pub generation: Option<u32>,       // ex: 3, 4, 5, 6, 7, 8, 9
-    pub release_year: Option<u32>,     // ex: 1990
-    pub extensions: Vec<String>,       // ex: ["sfc", "smc", "zip"]
-    pub icon: String,                  // Identifiant d'icône ou nom de fichier SVG
-    pub default_emulator_id: String,   // ex: "retroarch", "ryujinx", "pcsx2", "dolphin", "rpcs3", "native"
-    pub default_core: Option<String>,  // ex: "snes9x_libretro.dll" pour RetroArch
-    pub folder_names: Vec<String>,     // ex: ["snes", "sfc", "super nintendo"] pour auto-détection par dossier
+    pub id: String, // ex: "nes", "snes", "ps1", "ps2", "ps3", "switch", "gamecube", "wii", "n64", "gba", "arcade", "windows"
+    pub name: String, // ex: "Super Nintendo", "Nintendo Switch", "PlayStation 2"
+    pub short_name: String, // ex: "SNES", "Switch", "PS2"
+    pub manufacturer: String, // ex: "Nintendo", "Sony", "Sega", "Microsoft"
+    pub generation: Option<u32>, // ex: 3, 4, 5, 6, 7, 8, 9
+    pub release_year: Option<u32>, // ex: 1990
+    pub extensions: Vec<String>, // ex: ["sfc", "smc", "zip"]
+    pub icon: String, // Identifiant d'icône ou nom de fichier SVG
+    pub default_emulator_id: String, // ex: "retroarch", "ryujinx", "pcsx2", "dolphin", "rpcs3", "native"
+    pub default_core: Option<String>, // ex: "snes9x_libretro.dll" pour RetroArch
+    pub folder_names: Vec<String>, // ex: ["snes", "sfc", "super nintendo"] pour auto-détection par dossier
 }
 
 /// Représente un émulateur ou moteur d'exécution CLI
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Emulator {
-    pub id: String,                    // ex: "retroarch", "ryujinx", "pcsx2", "dolphin", "rpcs3", "native"
-    pub name: String,                  // ex: "RetroArch", "Ryujinx / Ryubing", "PCSX2", "Dolphin", "RPCS3", "Windows Native"
-    pub exe_path: Option<String>,      // Chemin absolu vers l'exécutable (ex: "C:\\Emulators\\RetroArch\\retroarch.exe")
-    pub default_args: String,          // Template CLI (ex: "-L {core_path} \"{rom_path}\"")
-    pub is_builtin: bool,              // True si configuré par défaut dans KaïroOS
-    pub website_url: Option<String>,   // URL officielle pour téléchargement
+    pub id: String,   // ex: "retroarch", "ryujinx", "pcsx2", "dolphin", "rpcs3", "native"
+    pub name: String, // ex: "RetroArch", "Ryujinx / Ryubing", "PCSX2", "Dolphin", "RPCS3", "Windows Native"
+    pub exe_path: Option<String>, // Chemin absolu vers l'exécutable (ex: "C:\\Emulators\\RetroArch\\retroarch.exe")
+    pub default_args: String,     // Template CLI (ex: "-L {core_path} \"{rom_path}\"")
+    pub is_builtin: bool,         // True si configuré par défaut dans KaïroOS
+    pub website_url: Option<String>, // URL officielle pour téléchargement
 }
 
 /// Représente un jeu indexé dans la bibliothèque locale
@@ -38,17 +38,17 @@ pub struct Game {
     pub file_path: String,
     pub file_name: String,
     pub file_size: u64,
-    pub file_hash: Option<String>,     // Hash SHA1 / MD5 pour scraping ScreenScraper
-    pub franchise: Option<String>,     // ex: "Super Mario", "The Legend of Zelda", "Sonic", "Pokémon"
-    pub cover_url: Option<String>,     // Jaquette frontale (URL ou chemin absolu d'image locale)
-    pub backdrop_url: Option<String>,  // Fond d'écran / fanart
-    pub logo_url: Option<String>,      // Logo PNG transparent / Wheel
-    pub release_date: Option<String>,  // Date YYYY-MM-DD
+    pub file_hash: Option<String>, // Hash SHA1 / MD5 pour scraping ScreenScraper
+    pub franchise: Option<String>, // ex: "Super Mario", "The Legend of Zelda", "Sonic", "Pokémon"
+    pub cover_url: Option<String>, // Jaquette frontale (URL ou chemin absolu d'image locale)
+    pub backdrop_url: Option<String>, // Fond d'écran / fanart
+    pub logo_url: Option<String>,  // Logo PNG transparent / Wheel
+    pub release_date: Option<String>, // Date YYYY-MM-DD
     pub publisher: Option<String>,
     pub developer: Option<String>,
     pub genre: Option<String>,
-    pub players: Option<u32>,          // 1, 2, 4 joueurs
-    pub rating: Option<f32>,           // 0.0 - 5.0 ou 0 - 100
+    pub players: Option<u32>, // 1, 2, 4 joueurs
+    pub rating: Option<f32>,  // 0.0 - 5.0 ou 0 - 100
     pub synopsis: Option<String>,
     pub favorite: bool,
     pub hidden: bool,
@@ -87,8 +87,8 @@ pub struct GameConfig {
     pub emulator_id_override: Option<String>,
     pub custom_cli_args: Option<String>,
     pub custom_core: Option<String>,
-    pub screen_ratio: Option<String>,  // ex: "4:3", "16:9", "pixel_perfect"
-    pub shader: Option<String>,        // ex: "crt-easymode", "bilinear"
+    pub screen_ratio: Option<String>, // ex: "4:3", "16:9", "pixel_perfect"
+    pub shader: Option<String>,       // ex: "crt-easymode", "bilinear"
     pub auto_save_state: bool,
     #[serde(default)]
     pub forced_fullscreen: Option<String>, // "always", "never", "per_game"
@@ -97,25 +97,25 @@ pub struct GameConfig {
 /// Configuration & Remapping d'une manette / joystick d'arcade pour un joueur
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct GamepadMapping {
-    pub player_index: usize,          // 0 à 9 (Joueur 1 à Joueur 10)
-    pub device_name: String,          // ex: "DragonRise Inc. Generic USB Joystick", "Xbox Controller"
+    pub player_index: usize, // 0 à 9 (Joueur 1 à Joueur 10)
+    pub device_name: String, // ex: "DragonRise Inc. Generic USB Joystick", "Xbox Controller"
     pub device_id: String,
-    pub controller_type: String,      // "arcade_stick", "standard", "retro_snes", "retro_sega", "wheel"
-    pub btn_up: Option<String>,       // ex: "h0up" ou "btn_12"
+    pub controller_type: String, // "arcade_stick", "standard", "retro_snes", "retro_sega", "wheel"
+    pub btn_up: Option<String>,  // ex: "h0up" ou "btn_12"
     pub btn_down: Option<String>,
     pub btn_left: Option<String>,
     pub btn_right: Option<String>,
-    pub btn_a: Option<String>,        // Bouton A / 1
-    pub btn_b: Option<String>,        // Bouton B / 2
-    pub btn_x: Option<String>,        // Bouton X / 3
-    pub btn_y: Option<String>,        // Bouton Y / 4
-    pub btn_l1: Option<String>,       // Bouton L1 / 5
-    pub btn_r1: Option<String>,       // Bouton R1 / 6
-    pub btn_l2: Option<String>,       // Bouton L2 / 7
-    pub btn_r2: Option<String>,       // Bouton R2 / 8
-    pub btn_select: Option<String>,   // Select / Coin / Crédit 🪙
-    pub btn_start: Option<String>,    // Start / 1P Start 🕹️
-    pub btn_hotkey: Option<String>,   // Quitter / Menu Hotkey
+    pub btn_a: Option<String>,      // Bouton A / 1
+    pub btn_b: Option<String>,      // Bouton B / 2
+    pub btn_x: Option<String>,      // Bouton X / 3
+    pub btn_y: Option<String>,      // Bouton Y / 4
+    pub btn_l1: Option<String>,     // Bouton L1 / 5
+    pub btn_r1: Option<String>,     // Bouton R1 / 6
+    pub btn_l2: Option<String>,     // Bouton L2 / 7
+    pub btn_r2: Option<String>,     // Bouton R2 / 8
+    pub btn_select: Option<String>, // Select / Coin / Crédit 🪙
+    pub btn_start: Option<String>,  // Start / 1P Start 🕹️
+    pub btn_hotkey: Option<String>, // Quitter / Menu Hotkey
     #[serde(default)]
     pub physical_joypad_index: Option<usize>, // Index matériel USB DirectInput (Port 0, 1...)
     pub deadzone: f32,
@@ -439,10 +439,10 @@ impl Default for RemoteSettings {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Collection {
     pub id: String,
-    pub name: String,                  // ex: "Mario", "Zelda", "Street Fighter", "Favoris d'Arcade"
+    pub name: String, // ex: "Mario", "Zelda", "Street Fighter", "Favoris d'Arcade"
     pub description: Option<String>,
     pub icon: Option<String>,
-    pub is_system: bool,               // True pour collections générées auto (ex: "Récents", "Favoris")
+    pub is_system: bool, // True pour collections générées auto (ex: "Récents", "Favoris")
 }
 
 /// Résultat d'un scan de répertoire de ROMs

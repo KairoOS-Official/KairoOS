@@ -7,8 +7,14 @@ pub fn get_plugins(state: State<'_, AppState>) -> Result<Vec<kairo_core::PluginI
     Ok(state.plugin_manager.list_plugins())
 }
 #[tauri::command]
-pub fn get_plugin(id: String, state: State<'_, AppState>) -> Result<kairo_core::PluginDetail, String> {
-    state.plugin_manager.get_plugin(&id).ok_or_else(|| format!("Plugin '{}' introuvable", id))
+pub fn get_plugin(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<kairo_core::PluginDetail, String> {
+    state
+        .plugin_manager
+        .get_plugin(&id)
+        .ok_or_else(|| format!("Plugin '{}' introuvable", id))
 }
 #[tauri::command]
 pub fn enable_plugin(id: String, state: State<'_, AppState>) -> Result<(), String> {
@@ -44,11 +50,18 @@ pub fn update_plugin_settings(
 }
 #[tauri::command]
 pub fn get_plugin_commands(id: String, state: State<'_, AppState>) -> Result<Vec<String>, String> {
-    let detail = state.plugin_manager.get_plugin(&id).ok_or_else(|| format!("Plugin '{}' introuvable", id))?;
+    let detail = state
+        .plugin_manager
+        .get_plugin(&id)
+        .ok_or_else(|| format!("Plugin '{}' introuvable", id))?;
     Ok(detail.manifest.commands)
 }
 #[tauri::command]
-pub fn run_plugin_command(id: String, command: String, state: State<'_, AppState>) -> Result<String, String> {
+pub fn run_plugin_command(
+    id: String,
+    command: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
     state.plugin_manager.run_plugin_command(&id, &command)
 }
 #[tauri::command]

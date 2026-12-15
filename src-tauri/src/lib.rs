@@ -3,7 +3,7 @@ use tauri::Manager;
 
 pub mod commands;
 use commands::AppState;
-use kairo_core::{Database, Launcher, init_sdl};
+use kairo_core::{init_sdl, Database, Launcher};
 
 fn init_logging_and_panic_hook() {
     let logs_dir = kairo_core::AppPaths::get_logs_dir();
@@ -33,7 +33,11 @@ fn init_logging_and_panic_hook() {
         kairo_core::AppPaths::log("PANIC", &format!("{} à {}", payload, location));
 
         use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&crash_file) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&crash_file)
+        {
             let _ = writeln!(f, "{}", msg);
         }
 
@@ -67,7 +71,8 @@ pub fn run() {
 
             // Initialisation des données et de la base SQLite via AppPaths (Mode Portable vs %APPDATA%)
             let db_path = kairo_core::AppPaths::get_database_path();
-            let db = Database::open(&db_path).expect("Impossible d'initialiser la base SQLite KaïroOS");
+            let db =
+                Database::open(&db_path).expect("Impossible d'initialiser la base SQLite KaïroOS");
 
             // Initialiser SDL3 pour la détection des manettes (gamepad subsystem)
             let _ = init_sdl();
@@ -88,7 +93,8 @@ pub fn run() {
 
             let app_mode = Arc::new(RwLock::new(initial_mode));
 
-            let plugin_manager = kairo_core::PluginManager::new(Some(db.clone()), Some(launcher.clone()));
+            let plugin_manager =
+                kairo_core::PluginManager::new(Some(db.clone()), Some(launcher.clone()));
 
             // Pont temps-réel : connecter les événements du serveur distant à l'IPC Tauri (UI Desktop)
             let app_handle_for_remote = app.handle().clone();
@@ -97,7 +103,8 @@ pub fn run() {
                 use tauri::Emitter;
                 match event {
                     kairo_core::RemoteEvent::SettingsUpdated(settings) => {
-                        if let Some(main_window) = app_handle_for_remote.get_webview_window("main") {
+                        if let Some(main_window) = app_handle_for_remote.get_webview_window("main")
+                        {
                             let _ = main_window.set_fullscreen(settings.fullscreen);
                             let _ = main_window.set_always_on_top(settings.always_on_top);
                         }
@@ -111,7 +118,11 @@ pub fn run() {
                     }
                     kairo_core::RemoteEvent::KioskChanged(kiosk) => {
                         if let Ok(mut mode) = app_mode_for_event.write() {
-                            *mode = if kiosk { "kiosk".to_string() } else { "admin".to_string() };
+                            *mode = if kiosk {
+                                "kiosk".to_string()
+                            } else {
+                                "admin".to_string()
+                            };
                         }
                         let _ = app_handle_for_remote.emit("kairo://kiosk-changed", kiosk);
                     }
@@ -209,6 +220,5 @@ pub fn run() {
             commands::utils::open_emulators_folder,
         ])
         .run(tauri::generate_context!())
-
         .expect("Erreur lors de l'exécution de KaïroOS");
 }
