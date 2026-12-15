@@ -16,7 +16,8 @@ import { DEFAULT_APP_SETTINGS } from '../constants';
 const DEFAULT_REMOTE_CONFIG: RemoteConfig = {
   enabled: true,
   port: 8080,
-  pin: '1234',
+  pin: '',
+  tls_enabled: true,
   allowed_origins: ['*'],
 };
 

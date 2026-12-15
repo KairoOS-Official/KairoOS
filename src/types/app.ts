@@ -56,7 +56,9 @@ export interface AppSettings {
 export interface RemoteConfig {
   enabled: boolean;
   port: number;
+  /** Jamais renvoyé par le serveur (hashé Argon2 côté stockage) : vide = PIN inchangé. */
   pin: string;
+  tls_enabled?: boolean;
   allowed_origins: string[];
 }
 

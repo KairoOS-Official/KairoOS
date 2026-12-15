@@ -2,6 +2,23 @@ use tauri::State;
 
 use super::AppState;
 
+/// Valide un identifiant de thème avant toute construction de chemin
+/// (anti path-traversal : aucun séparateur, aucun `..`, aucun métacaractère shell).
+fn validate_theme_id(id: &str) -> Result<(), String> {
+    let id = id.trim();
+    if id.is_empty()
+        || id == "."
+        || id == ".."
+        || id.starts_with('.')
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+    {
+        return Err("Identifiant de thème invalide".into());
+    }
+    Ok(())
+}
+
 fn resolve_themes_dir() -> std::path::PathBuf {
     kairo_core::AppPaths::get_themes_dir()
 }
@@ -89,6 +106,7 @@ pub fn get_themes(state: State<'_, AppState>) -> Result<Vec<kairo_core::Theme>, 
 /// Récupère les métadonnées et le style d'un thème par son ID
 #[tauri::command]
 pub fn get_theme(id: String) -> Result<kairo_core::Theme, String> {
+    validate_theme_id(&id)?;
     let themes_dir = resolve_themes_dir();
     let mut theme_dir = themes_dir.join(&id);
     let mut theme_json = theme_dir.join("theme.json");
@@ -154,6 +172,7 @@ pub fn save_theme(
     state: State<'_, AppState>,
 ) -> Result<kairo_core::Theme, String> {
     use tauri::Emitter;
+    validate_theme_id(&theme.id)?;
     let themes_dir = resolve_themes_dir();
     let theme_dir = themes_dir.join(&theme.id);
     let _ = std::fs::create_dir_all(&theme_dir);
@@ -199,9 +218,7 @@ pub fn create_theme(
     _state: State<'_, AppState>,
 ) -> Result<kairo_core::Theme, String> {
     let clean_id = id.trim().to_lowercase().replace(' ', "-");
-    if clean_id.is_empty() {
-        return Err("Identifiant de thème invalide".into());
-    }
+    validate_theme_id(&clean_id)?;
     let themes_dir = resolve_themes_dir();
     let theme_dir = themes_dir.join(&clean_id);
     if theme_dir.exists() {
@@ -603,6 +620,7 @@ Ce thème est une page web complète que vous pouvez modifier comme vous le souh
 /// Supprime un thème personnalisé du disque
 #[tauri::command]
 pub fn delete_theme(id: String, _state: State<'_, AppState>) -> Result<(), String> {
+    validate_theme_id(&id)?;
     if id == "kairo-default" {
         return Err("Le thème officiel par défaut ne peut pas être supprimé".into());
     }
@@ -630,6 +648,7 @@ pub fn download_community_theme(
     theme_id: String,
     zip_url: String,
 ) -> Result<kairo_core::Theme, String> {
+    validate_theme_id(&theme_id)?;
     let themes_dir = resolve_themes_dir();
     let target_dir = themes_dir.join(&theme_id);
     let _ = std::fs::create_dir_all(&target_dir);

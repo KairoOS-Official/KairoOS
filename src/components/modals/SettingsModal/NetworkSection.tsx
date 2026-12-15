@@ -18,8 +18,9 @@ export const NetworkSection: React.FC<NetworkSectionProps> = ({
   const [showPin, setShowPin] = useState(false);
   const [copied, setCopied] = useState(false);
   const [localPort, setLocalPort] = useState(remoteConfig?.port || 8080);
-  const [localPin, setLocalPin] = useState(remoteConfig?.pin || '1234');
+  const [localPin, setLocalPin] = useState(remoteConfig?.pin || '');
   const detectedIp = '192.168.1.50';
+  const scheme = remoteConfig?.tls_enabled === false ? 'http' : 'https';
 
   useEffect(() => {
     if (remoteConfig) {
@@ -29,7 +30,7 @@ export const NetworkSection: React.FC<NetworkSectionProps> = ({
   }, [remoteConfig]);
 
   const handleCopyUrl = () => {
-    navigator.clipboard.writeText(`http://${detectedIp}:${localPort}`);
+    navigator.clipboard.writeText(`${scheme}://${detectedIp}:${localPort}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -93,6 +94,7 @@ export const NetworkSection: React.FC<NetworkSectionProps> = ({
                 <input
                   type={showPin ? 'text' : 'password'}
                   value={localPin}
+                  placeholder="PIN configuré — saisir pour changer"
                   onChange={(e) => {
                     setLocalPin(e.target.value);
                     handleSaveNetwork(localPort, e.target.value);
@@ -114,7 +116,7 @@ export const NetworkSection: React.FC<NetworkSectionProps> = ({
               </div>
             </div>
             <p style={{ color: 'var(--text-muted)' }} className="text-[10px] mt-1">
-              Requis pour l'accès sans manette physique locale
+              Hashé Argon2, jamais affiché. Laisser vide pour conserver le PIN actuel.
             </p>
           </div>
 
@@ -170,7 +172,7 @@ export const NetworkSection: React.FC<NetworkSectionProps> = ({
               URL Locale de la borne
             </div>
             <div style={{ color: 'var(--accent-primary)' }} className="text-sm font-mono font-bold">
-              http://{detectedIp}:{localPort}
+              {scheme}://{detectedIp}:{localPort}
             </div>
           </div>
 

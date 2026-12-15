@@ -5,7 +5,8 @@ use super::AppState;
 
 #[tauri::command]
 pub fn get_remote_config() -> RemoteConfig {
-    RemoteConfig::load()
+    // Ne jamais exposer le PIN ni son hash au frontend
+    RemoteConfig::load().public_config()
 }
 #[tauri::command]
 pub fn save_remote_config(config: RemoteConfig, state: State<'_, AppState>) -> Result<(), String> {

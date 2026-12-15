@@ -1,13 +1,17 @@
 use axum::{
-    extract::{Path as AxumPath, Query, State},
+    extract::{ConnectInfo, Path as AxumPath, Query, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
+    middleware::Next,
     response::{IntoResponse, Json},
     routing::{get, post},
     Router,
 };
 use serde::{Deserialize, Serialize};
-use std::net::SocketAddr;
+use std::collections::{HashMap, VecDeque};
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
@@ -16,12 +20,35 @@ use kairo_db::Database;
 use kairo_launcher::Launcher;
 use kairo_models::{AppSettings, Emulator, Game, RemoteEvent, RemoteEventCallback};
 
+fn default_true() -> bool {
+    true
+}
+
+/// Hash Argon2 (PHC) d'un code PIN.
+fn hash_pin(pin: &str) -> Option<String> {
+    use argon2::password_hash::SaltString;
+    use argon2::PasswordHasher;
+    let salt_bytes = uuid::Uuid::new_v4().into_bytes();
+    let salt = SaltString::encode_b64(&salt_bytes).ok()?;
+    argon2::Argon2::default()
+        .hash_password(pin.as_bytes(), &salt)
+        .ok()
+        .map(|h| h.to_string())
+}
+
 /// Configuration du serveur distant (config/remote.json)
+/// Le PIN n'est jamais stocké en clair : `pin` n'existe que pour la
+/// migration des anciens fichiers (converti en `pin_hash` Argon2 au load).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RemoteConfig {
     pub enabled: bool,
     pub port: u16,
+    #[serde(default)]
     pub pin: String,
+    #[serde(default)]
+    pub pin_hash: String,
+    #[serde(default = "default_true")]
+    pub tls_enabled: bool,
     pub allowed_origins: Vec<String>,
 }
 
@@ -31,6 +58,8 @@ impl Default for RemoteConfig {
             enabled: true,
             port: 8080,
             pin: "1234".into(),
+            pin_hash: String::new(),
+            tls_enabled: true,
             allowed_origins: vec!["*".into()],
         }
     }
@@ -39,22 +68,261 @@ impl Default for RemoteConfig {
 impl RemoteConfig {
     pub fn load() -> Self {
         let path = kairo_paths::AppPaths::get_config_dir().join("remote.json");
-        if let Ok(content) = std::fs::read_to_string(path) {
-            if let Ok(cfg) = serde_json::from_str::<RemoteConfig>(&content) {
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            if let Ok(mut cfg) = serde_json::from_str::<RemoteConfig>(&content) {
+                if cfg.pin_hash.is_empty() {
+                    // Migration : ancien fichier avec PIN en clair (ou aucun PIN)
+                    let plain = if cfg.pin.trim().is_empty() {
+                        "1234".to_string()
+                    } else {
+                        cfg.pin.trim().to_string()
+                    };
+                    if let Some(hash) = hash_pin(&plain) {
+                        cfg.pin_hash = hash;
+                    }
+                    cfg.pin.clear();
+                    let _ = Self::save(&cfg);
+                } else {
+                    cfg.pin.clear();
+                }
                 return cfg;
             }
         }
         let default_cfg = Self::default();
         let _ = Self::save(&default_cfg);
+        let mut default_cfg = default_cfg;
+        default_cfg.pin.clear();
         default_cfg
     }
 
     pub fn save(cfg: &RemoteConfig) -> std::io::Result<()> {
         let dir = kairo_paths::AppPaths::get_config_dir();
-        let json = serde_json::to_string_pretty(cfg)?;
-        std::fs::write(dir.join("remote.json"), &json)?;
+        let path = dir.join("remote.json");
+        let mut to_save = cfg.clone();
+        if !to_save.pin.trim().is_empty() {
+            if let Some(hash) = hash_pin(to_save.pin.trim()) {
+                to_save.pin_hash = hash;
+            }
+        } else if to_save.pin_hash.is_empty() {
+            // PIN vide = inchangé : conserver le hash existant sur disque
+            if let Ok(content) = std::fs::read_to_string(&path) {
+                if let Ok(existing) = serde_json::from_str::<RemoteConfig>(&content) {
+                    to_save.pin_hash = existing.pin_hash.clone();
+                    if to_save.pin_hash.is_empty() && !existing.pin.trim().is_empty() {
+                        if let Some(hash) = hash_pin(existing.pin.trim()) {
+                            to_save.pin_hash = hash;
+                        }
+                    }
+                }
+            }
+        }
+        if to_save.pin_hash.is_empty() {
+            if let Some(hash) = hash_pin("1234") {
+                to_save.pin_hash = hash;
+            }
+        }
+        to_save.pin.clear();
+        let json = serde_json::to_string_pretty(&to_save)?;
+        std::fs::write(&path, &json)?;
         Ok(())
     }
+
+    /// Vérifie un PIN candidat contre le hash Argon2 stocké
+    /// (fallback clair uniquement avant migration, en mémoire).
+    pub fn check_pin(&self, candidate: &str) -> bool {
+        let candidate = candidate.trim();
+        if candidate.is_empty() {
+            return false;
+        }
+        if !self.pin_hash.is_empty() {
+            use argon2::password_hash::PasswordHash;
+            use argon2::PasswordVerifier;
+            if let Ok(parsed) = PasswordHash::new(&self.pin_hash) {
+                return argon2::Argon2::default()
+                    .verify_password(candidate.as_bytes(), &parsed)
+                    .is_ok();
+            }
+            return false;
+        }
+        !self.pin.is_empty() && candidate == self.pin.trim()
+    }
+
+    /// Vue publique sans aucun secret (PIN ni hash), pour les réponses API.
+    pub fn public_config(&self) -> Self {
+        Self {
+            pin: String::new(),
+            pin_hash: String::new(),
+            ..self.clone()
+        }
+    }
+}
+
+/// Sessions de connexion (tokens opaques révocables, en mémoire uniquement).
+struct SessionStore {
+    access: Mutex<HashMap<String, Instant>>,
+    refresh: Mutex<HashMap<String, Instant>>,
+}
+
+static SESSIONS: OnceLock<SessionStore> = OnceLock::new();
+const ACCESS_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+const REFRESH_TTL: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+fn sessions() -> &'static SessionStore {
+    SESSIONS.get_or_init(|| SessionStore {
+        access: Mutex::new(HashMap::new()),
+        refresh: Mutex::new(HashMap::new()),
+    })
+}
+
+fn generate_token() -> String {
+    format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    )
+}
+
+fn issue_session_tokens() -> (String, String) {
+    let access = generate_token();
+    let refresh = generate_token();
+    let store = sessions();
+    store
+        .access
+        .lock()
+        .unwrap()
+        .insert(access.clone(), Instant::now() + ACCESS_TTL);
+    store
+        .refresh
+        .lock()
+        .unwrap()
+        .insert(refresh.clone(), Instant::now() + REFRESH_TTL);
+    (access, refresh)
+}
+
+fn prune_expired(map: &mut HashMap<String, Instant>, now: Instant) {
+    map.retain(|_, expiry| *expiry > now);
+}
+
+fn is_valid_access_token(token: &str) -> bool {
+    let now = Instant::now();
+    let mut access = sessions().access.lock().unwrap();
+    prune_expired(&mut access, now);
+    access.contains_key(token)
+}
+
+/// Rotation : échange un refresh token valide contre une nouvelle paire
+/// (l'ancien refresh est invalidé, les anciens access restent jusqu'à expiry).
+fn rotate_session_tokens(old_refresh: &str) -> Option<(String, String)> {
+    let now = Instant::now();
+    {
+        let mut refresh = sessions().refresh.lock().unwrap();
+        prune_expired(&mut refresh, now);
+        refresh.remove(old_refresh)?;
+    }
+    Some(issue_session_tokens())
+}
+
+fn revoke_session_tokens(access: Option<&str>, refresh: Option<&str>) {
+    let store = sessions();
+    if let Some(a) = access {
+        store.access.lock().unwrap().remove(a);
+    }
+    if let Some(r) = refresh {
+        store.refresh.lock().unwrap().remove(r);
+    }
+}
+
+/// Rate limiting par IP pour les échecs d'authentification sur `/api/*`.
+struct RateLimiter {
+    failures: Mutex<HashMap<IpAddr, VecDeque<Instant>>>,
+}
+
+static RATE_LIMITER: OnceLock<RateLimiter> = OnceLock::new();
+const RATE_LIMIT_MAX_FAILURES: usize = 5;
+const RATE_LIMIT_WINDOW: Duration = Duration::from_secs(5 * 60);
+
+fn rate_limiter() -> &'static RateLimiter {
+    RATE_LIMITER.get_or_init(|| RateLimiter {
+        failures: Mutex::new(HashMap::new()),
+    })
+}
+
+impl RateLimiter {
+    fn prune(&self, map: &mut HashMap<IpAddr, VecDeque<Instant>>, ip: &IpAddr, now: Instant) {
+        if let Some(dq) = map.get_mut(ip) {
+            while let Some(front) = dq.front() {
+                if now.duration_since(*front) >= RATE_LIMIT_WINDOW {
+                    dq.pop_front();
+                } else {
+                    break;
+                }
+            }
+            if dq.is_empty() {
+                map.remove(ip);
+            }
+        }
+    }
+
+    fn is_locked(&self, ip: &IpAddr) -> bool {
+        let now = Instant::now();
+        let mut map = self.failures.lock().unwrap();
+        self.prune(&mut map, ip, now);
+        map.get(ip)
+            .map(|dq| dq.len() >= RATE_LIMIT_MAX_FAILURES)
+            .unwrap_or(false)
+    }
+
+    fn record_failure(&self, ip: &IpAddr) {
+        let now = Instant::now();
+        let mut map = self.failures.lock().unwrap();
+        self.prune(&mut map, ip, now);
+        map.entry(*ip).or_default().push_back(now);
+    }
+}
+
+async fn rate_limit_middleware(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    req: axum::extract::Request,
+    next: Next,
+) -> axum::response::Response {
+    let limiter = rate_limiter();
+    if limiter.is_locked(&addr.ip()) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(serde_json::json!({
+                "success": false,
+                "error": "Trop de tentatives de connexion. Réessayez dans quelques minutes."
+            })),
+        )
+            .into_response();
+    }
+    let response = next.run(req).await;
+    if response.status() == StatusCode::UNAUTHORIZED {
+        limiter.record_failure(&addr.ip());
+    }
+    response
+}
+
+/// Génère (ou réutilise) un certificat auto-signé pour le serveur distant,
+/// stocké dans `config/certs/`.
+fn ensure_tls_certificate(config_dir: &std::path::Path) -> std::io::Result<(PathBuf, PathBuf)> {
+    let certs_dir = config_dir.join("certs");
+    std::fs::create_dir_all(&certs_dir)?;
+    let cert_path = certs_dir.join("kairo-tls-cert.pem");
+    let key_path = certs_dir.join("kairo-tls-key.pem");
+    if cert_path.exists() && key_path.exists() {
+        return Ok((cert_path, key_path));
+    }
+    let mut san = vec!["localhost".to_string()];
+    let local_ip = get_local_ip();
+    if !local_ip.is_empty() {
+        san.push(local_ip);
+    }
+    let cert = rcgen::generate_simple_self_signed(san)
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+    std::fs::write(&cert_path, cert.cert.pem())?;
+    std::fs::write(&key_path, cert.key_pair.serialize_pem().as_bytes())?;
+    Ok((cert_path, key_path))
 }
 
 /// État partagé du serveur Axum
@@ -252,28 +520,67 @@ fn get_local_ip() -> String {
 }
 
 /// Vérifie le code PIN via le header X-Kairo-Pin ou le cookie kairo_pin
-fn verify_pin(headers: &HeaderMap, required_pin: &str) -> bool {
+fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    let cookie_header = headers.get(header::COOKIE)?;
+    let cookies = cookie_header.to_str().ok()?;
+    for cookie in cookies.split(';') {
+        let mut parts = cookie.trim().splitn(2, '=');
+        if let (Some(k), Some(v)) = (parts.next(), parts.next()) {
+            if k == name {
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Vérifie l'accès via header PIN (`X-Kairo-Pin`, vérifié contre Argon2),
+/// header token (`X-Kairo-Token`), cookie de session (`kairo_token`)
+/// ou ancien cookie PIN (`kairo_pin`, compatibilité).
+fn verify_pin(headers: &HeaderMap, config: &RemoteConfig) -> bool {
     if let Some(val) = headers.get("X-Kairo-Pin") {
         if let Ok(pin_str) = val.to_str() {
-            if pin_str.trim() == required_pin.trim() {
+            if config.check_pin(pin_str) {
                 return true;
             }
         }
     }
-    if let Some(cookie_header) = headers.get(header::COOKIE) {
-        if let Ok(cookies) = cookie_header.to_str() {
-            for cookie in cookies.split(';') {
-                let parts: Vec<&str> = cookie.trim().splitn(2, '=').collect();
-                if parts.len() == 2
-                    && parts[0] == "kairo_pin"
-                    && parts[1].trim() == required_pin.trim()
-                {
-                    return true;
-                }
+    if let Some(val) = headers.get("X-Kairo-Token") {
+        if let Ok(token) = val.to_str() {
+            if is_valid_access_token(token.trim()) {
+                return true;
             }
         }
     }
+    if let Some(token) = cookie_value(headers, "kairo_token") {
+        if is_valid_access_token(&token) {
+            return true;
+        }
+    }
+    if let Some(legacy_pin) = cookie_value(headers, "kairo_pin") {
+        if config.check_pin(&legacy_pin) {
+            return true;
+        }
+    }
     false
+}
+
+fn session_cookie_headers(access: &str, refresh: &str, tls_enabled: bool) -> HeaderMap {
+    let secure = if tls_enabled { "; Secure" } else { "" };
+    let mut response_headers = HeaderMap::new();
+    if let Ok(hv) = HeaderValue::from_str(&format!(
+        "kairo_token={}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400{}",
+        access, secure
+    )) {
+        response_headers.append(header::SET_COOKIE, hv);
+    }
+    if let Ok(hv) = HeaderValue::from_str(&format!(
+        "kairo_refresh={}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000{}",
+        refresh, secure
+    )) {
+        response_headers.append(header::SET_COOKIE, hv);
+    }
+    response_headers
 }
 
 /// Démarre le serveur Axum en tâche de fond dans son propre runtime Tokio
@@ -381,6 +688,8 @@ pub fn start_remote_server_with_shutdown(
 
             let api_routes = Router::new()
                 .route("/api/auth/login", post(login_auth))
+                .route("/api/auth/refresh", post(refresh_auth))
+                .route("/api/auth/logout", post(logout_auth))
                 .route("/api/gamepad/input", post(gamepad_input))
                 .route("/api/status", get(get_status))
                 .route("/api/system/info", get(get_system_info))
@@ -424,6 +733,7 @@ pub fn start_remote_server_with_shutdown(
                     "/api/plugins/:id/settings",
                     get(remote_get_plugin_settings).put(remote_update_plugin_settings),
                 )
+                .layer(axum::middleware::from_fn(rate_limit_middleware))
                 .with_state(state.clone());
 
             let plugins_dir = {
@@ -452,30 +762,68 @@ pub fn start_remote_server_with_shutdown(
             };
 
             let local_ip = get_local_ip();
+            let scheme = if config.tls_enabled { "https" } else { "http" };
             println!(
-                "🌐 Serveur distant KaïroOS démarré sur http://{}:{} (Accès PWA Mobile)",
-                local_ip, port
+                "🌐 Serveur distant KaïroOS démarré sur {}://{}:{} (Accès PWA Mobile)",
+                scheme, local_ip, port
             );
 
-            match tokio::net::TcpListener::bind(addr).await {
-                Ok(listener) => {
-                    let shutdown_signal = async move {
-                        let _ = shutdown_rx.await;
-                        println!("🛑 Serveur distant KaïroOS arrêt gracieux...");
-                    };
-                    if let Err(err) = axum::serve(listener, app)
-                        .with_graceful_shutdown(shutdown_signal)
+            let service = app.into_make_service_with_connect_info::<SocketAddr>();
+            if config.tls_enabled {
+                match ensure_tls_certificate(&kairo_paths::AppPaths::get_config_dir()) {
+                    Ok((cert_path, key_path)) => {
+                        match axum_server::tls_rustls::RustlsConfig::from_pem_file(
+                            &cert_path, &key_path,
+                        )
                         .await
-                    {
-                        eprintln!("❌ Erreur d'exécution du serveur distant: {}", err);
+                        {
+                            Ok(rustls_config) => {
+                                let handle = axum_server::Handle::new();
+                                let shutdown_handle = handle.clone();
+                                tokio::spawn(async move {
+                                    let _ = shutdown_rx.await;
+                                    println!("🛑 Serveur distant KaïroOS arrêt gracieux...");
+                                    shutdown_handle.graceful_shutdown(None);
+                                });
+                                if let Err(err) = axum_server::bind_rustls(addr, rustls_config)
+                                    .handle(handle)
+                                    .serve(service)
+                                    .await
+                                {
+                                    eprintln!("❌ Erreur d'exécution du serveur distant: {}", err);
+                                }
+                                println!("🛑 Serveur distant KaïroOS arrêté.");
+                            }
+                            Err(err) => {
+                                eprintln!("❌ Certificat TLS invalide: {}", err);
+                            }
+                        }
                     }
-                    println!("🛑 Serveur distant KaïroOS arrêté.");
+                    Err(err) => {
+                        eprintln!("❌ Impossible de générer le certificat TLS: {}", err);
+                    }
                 }
-                Err(err) => {
-                    eprintln!(
-                        "❌ Impossible de lier le port {} pour le serveur distant: {}",
-                        port, err
-                    );
+            } else {
+                match tokio::net::TcpListener::bind(addr).await {
+                    Ok(listener) => {
+                        let shutdown_signal = async move {
+                            let _ = shutdown_rx.await;
+                            println!("🛑 Serveur distant KaïroOS arrêt gracieux...");
+                        };
+                        if let Err(err) = axum::serve(listener, service)
+                            .with_graceful_shutdown(shutdown_signal)
+                            .await
+                        {
+                            eprintln!("❌ Erreur d'exécution du serveur distant: {}", err);
+                        }
+                        println!("🛑 Serveur distant KaïroOS arrêté.");
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "❌ Impossible de lier le port {} pour le serveur distant: {}",
+                            port, err
+                        );
+                    }
                 }
             }
         });
@@ -493,7 +841,7 @@ async fn console_exec(
 ) -> impl IntoResponse {
     // Vérification PIN
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(serde_json::json!({ "success": false, "error": "PIN invalide" })),
@@ -709,7 +1057,7 @@ async fn toggle_game_favorite(
     State(state): State<RemoteServerState>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -747,7 +1095,7 @@ async fn update_game_details(
     Json(game_updated): Json<Game>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -795,7 +1143,7 @@ async fn launch_game(
     Json(req): Json<LaunchRequest>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -831,7 +1179,7 @@ async fn stop_game(
     State(state): State<RemoteServerState>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -868,7 +1216,7 @@ async fn add_game(
     Json(req): Json<AddGameRequest>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -987,7 +1335,7 @@ async fn save_emulators(
     Json(emulators): Json<Vec<Emulator>>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -1055,7 +1403,7 @@ async fn save_settings(
     Json(new_settings): Json<AppSettings>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -1115,18 +1463,30 @@ async fn get_integrations(Query(query): Query<IntegrationsQuery>) -> impl IntoRe
     )
 }
 
-async fn get_remote_cfg() -> impl IntoResponse {
+async fn get_remote_cfg(headers: HeaderMap) -> impl IntoResponse {
     let config = RemoteConfig::load();
+    if !verify_pin(&headers, &config) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(ApiResponse::<RemoteConfig> {
+                success: false,
+                data: None,
+                error: Some("Code PIN non valide".into()),
+            }),
+        )
+            .into_response();
+    }
     Json(ApiResponse {
         success: true,
-        data: Some(config),
+        data: Some(config.public_config()),
         error: None,
     })
+    .into_response()
 }
 
 async fn save_remote_cfg(headers: HeaderMap, Json(cfg): Json<RemoteConfig>) -> impl IntoResponse {
     let current_cfg = RemoteConfig::load();
-    if !verify_pin(&headers, &current_cfg.pin) {
+    if !verify_pin(&headers, &current_cfg) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -1142,7 +1502,7 @@ async fn save_remote_cfg(headers: HeaderMap, Json(cfg): Json<RemoteConfig>) -> i
             StatusCode::OK,
             Json(ApiResponse {
                 success: true,
-                data: Some(cfg),
+                data: Some(cfg.public_config()),
                 error: None,
             }),
         ),
@@ -1162,7 +1522,7 @@ async fn lock_kiosk(
     State(state): State<RemoteServerState>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -1194,7 +1554,7 @@ async fn unlock_kiosk(
     Json(req): Json<UnlockRequest>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if req.pin.trim() != config.pin.trim() {
+    if !config.check_pin(&req.pin) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -1221,7 +1581,19 @@ async fn unlock_kiosk(
     )
 }
 
-async fn get_cover_image(Query(query): Query<CoverQuery>) -> impl IntoResponse {
+async fn get_cover_image(headers: HeaderMap, Query(query): Query<CoverQuery>) -> impl IntoResponse {
+    let config = RemoteConfig::load();
+    if !verify_pin(&headers, &config) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(ApiResponse::<&'static str> {
+                success: false,
+                data: None,
+                error: Some("Code PIN non valide".into()),
+            }),
+        )
+            .into_response();
+    }
     let path = PathBuf::from(&query.path);
     if !path.exists() {
         return (StatusCode::NOT_FOUND, "Image non trouvée").into_response();
@@ -1253,15 +1625,9 @@ async fn get_cover_image(Query(query): Query<CoverQuery>) -> impl IntoResponse {
 
 async fn login_auth(Json(req): Json<LoginRequest>) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if req.pin.trim() == config.pin.trim() {
-        let cookie_val = format!(
-            "kairo_pin={}; Path=/; SameSite=Lax; Max-Age=86400",
-            config.pin.trim()
-        );
-        let mut response_headers = HeaderMap::new();
-        if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
-            response_headers.insert(header::SET_COOKIE, hv);
-        }
+    if config.check_pin(&req.pin) {
+        let (access, refresh) = issue_session_tokens();
+        let response_headers = session_cookie_headers(&access, &refresh, config.tls_enabled);
         (
             StatusCode::OK,
             response_headers,
@@ -1286,12 +1652,83 @@ async fn login_auth(Json(req): Json<LoginRequest>) -> impl IntoResponse {
     }
 }
 
+/// POST /api/auth/refresh — rotation des tokens de session (l'ancien
+/// refresh token est invalidé, une nouvelle paire est émise).
+async fn refresh_auth(headers: HeaderMap) -> impl IntoResponse {
+    let config = RemoteConfig::load();
+    let old_refresh = cookie_value(&headers, "kairo_refresh").or_else(|| {
+        headers
+            .get("X-Kairo-Refresh")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.trim().to_string())
+    });
+    match old_refresh.and_then(|t| rotate_session_tokens(&t)) {
+        Some((access, refresh)) => {
+            let response_headers = session_cookie_headers(&access, &refresh, config.tls_enabled);
+            (
+                StatusCode::OK,
+                response_headers,
+                Json(ApiResponse {
+                    success: true,
+                    data: Some("Session renouvelée"),
+                    error: None,
+                }),
+            )
+                .into_response()
+        }
+        None => (
+            StatusCode::UNAUTHORIZED,
+            HeaderMap::new(),
+            Json(ApiResponse::<&'static str> {
+                success: false,
+                data: None,
+                error: Some("Jetons de session invalides ou expirés".into()),
+            }),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /api/auth/logout — révoque la session courante et efface les cookies.
+async fn logout_auth(headers: HeaderMap) -> impl IntoResponse {
+    let config = RemoteConfig::load();
+    let access = cookie_value(&headers, "kairo_token").or_else(|| {
+        headers
+            .get("X-Kairo-Token")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.trim().to_string())
+    });
+    let refresh = cookie_value(&headers, "kairo_refresh");
+    revoke_session_tokens(access.as_deref(), refresh.as_deref());
+
+    let secure = if config.tls_enabled { "; Secure" } else { "" };
+    let mut response_headers = HeaderMap::new();
+    for name in ["kairo_token", "kairo_refresh", "kairo_pin"] {
+        if let Ok(hv) = HeaderValue::from_str(&format!(
+            "{}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{}",
+            name, secure
+        )) {
+            response_headers.append(header::SET_COOKIE, hv);
+        }
+    }
+    (
+        StatusCode::OK,
+        response_headers,
+        Json(ApiResponse {
+            success: true,
+            data: Some("Déconnecté"),
+            error: None,
+        }),
+    )
+        .into_response()
+}
+
 async fn gamepad_input(
     headers: HeaderMap,
     Json(req): Json<GamepadInputRequest>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -1499,7 +1936,7 @@ async fn remote_set_active_theme(
     Json(req): Json<SetActiveThemeRequest>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -1613,7 +2050,7 @@ async fn remote_save_theme(
     Json(mut theme): Json<kairo_models::Theme>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -1678,7 +2115,7 @@ async fn remote_delete_theme(
     State(state): State<RemoteServerState>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse::<String> {
@@ -1783,7 +2220,7 @@ async fn remote_toggle_plugin(
     Json(req): Json<serde_json::Value>,
 ) -> impl IntoResponse {
     let config = RemoteConfig::load();
-    if !verify_pin(&headers, &config.pin) {
+    if !verify_pin(&headers, &config) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(ApiResponse {
@@ -1877,5 +2314,99 @@ async fn remote_update_plugin_settings(
                 error: Some(e),
             }),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::IpAddr;
+
+    fn config_with_pin_hash(pin: &str) -> RemoteConfig {
+        RemoteConfig {
+            pin: String::new(),
+            pin_hash: hash_pin(pin).expect("hash"),
+            ..RemoteConfig::default()
+        }
+    }
+
+    #[test]
+    fn pin_is_verified_against_argon2_hash() {
+        let cfg = config_with_pin_hash("1234");
+        assert!(cfg.check_pin("1234"));
+        assert!(cfg.check_pin(" 1234 "));
+        assert!(!cfg.check_pin("0000"));
+        assert!(!cfg.check_pin(""));
+    }
+
+    #[test]
+    fn pin_hashes_are_salted() {
+        assert_ne!(hash_pin("1234"), hash_pin("1234"));
+    }
+
+    #[test]
+    fn public_config_hides_secrets() {
+        let cfg = config_with_pin_hash("1234");
+        let public = cfg.public_config();
+        assert!(public.pin.is_empty());
+        assert!(public.pin_hash.is_empty());
+    }
+
+    #[test]
+    fn session_tokens_issue_rotate_revoke() {
+        let (access, refresh) = issue_session_tokens();
+        assert!(is_valid_access_token(&access));
+        let rotated = rotate_session_tokens(&refresh).expect("rotation");
+        assert!(is_valid_access_token(&rotated.0));
+        assert!(rotate_session_tokens(&refresh).is_none());
+        revoke_session_tokens(Some(&rotated.0), Some(&rotated.1));
+        assert!(!is_valid_access_token(&rotated.0));
+    }
+
+    #[test]
+    fn rate_limiter_locks_after_max_failures() {
+        let limiter = RateLimiter {
+            failures: Mutex::new(HashMap::new()),
+        };
+        let ip: IpAddr = "203.0.113.7".parse().unwrap();
+        for _ in 0..RATE_LIMIT_MAX_FAILURES {
+            assert!(!limiter.is_locked(&ip));
+            limiter.record_failure(&ip);
+        }
+        assert!(limiter.is_locked(&ip));
+    }
+
+    #[test]
+    fn verify_pin_accepts_header_and_session_token() {
+        let cfg = config_with_pin_hash("1234");
+        let mut headers = HeaderMap::new();
+        headers.insert("X-Kairo-Pin", HeaderValue::from_static("1234"));
+        assert!(verify_pin(&headers, &cfg));
+
+        let (access, _refresh) = issue_session_tokens();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            HeaderValue::from_str(&format!("kairo_token={}", access)).unwrap(),
+        );
+        assert!(verify_pin(&headers, &cfg));
+
+        let mut headers = HeaderMap::new();
+        headers.insert("X-Kairo-Pin", HeaderValue::from_static("wrong"));
+        assert!(!verify_pin(&headers, &cfg));
+    }
+
+    #[test]
+    fn tls_certificate_is_generated() {
+        let dir = tempfile::tempdir().unwrap();
+        let (cert_path, key_path) = ensure_tls_certificate(dir.path()).unwrap();
+        let cert_pem = std::fs::read_to_string(&cert_path).unwrap();
+        let key_pem = std::fs::read_to_string(&key_path).unwrap();
+        assert!(cert_pem.contains("BEGIN CERTIFICATE"));
+        assert!(key_pem.contains("PRIVATE KEY"));
+        // Réutilisation au second appel
+        let (cert2, key2) = ensure_tls_certificate(dir.path()).unwrap();
+        assert_eq!(cert_path, cert2);
+        assert_eq!(key_path, key2);
     }
 }
