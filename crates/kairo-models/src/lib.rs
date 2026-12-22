@@ -1,6 +1,9 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+pub mod categories;
+pub use categories::{Category, CategoryInput, CategoryKind, GameCategoryLink};
+
 /// Représente une console / système de jeu supporté par KaïroOS
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct System {

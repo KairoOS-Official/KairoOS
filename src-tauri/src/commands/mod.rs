@@ -2,6 +2,7 @@ use std::sync::{Arc, RwLock};
 
 use kairo_core::{Database, Launcher};
 
+pub mod categories;
 pub mod emulators;
 pub mod gamepad;
 pub mod games;
@@ -15,6 +16,7 @@ pub mod systems;
 pub mod themes;
 pub mod utils;
 
+pub use categories::*;
 pub use emulators::*;
 pub use gamepad::*;
 pub use games::*;

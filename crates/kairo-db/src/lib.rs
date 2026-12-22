@@ -15,7 +15,14 @@ pub enum DbError {
     Json(#[from] serde_json::Error),
     #[error("Entité non trouvée: {0}")]
     NotFound(String),
+    #[error("Entrée invalide: {0}")]
+    InvalidInput(String),
 }
+
+pub mod categories;
+mod categories_sync;
+#[cfg(test)]
+mod categories_tests;
 
 #[derive(Clone)]
 pub struct Database {
@@ -169,6 +176,29 @@ impl Database {
                 value TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS categories (
+                id TEXT PRIMARY KEY,
+                slug TEXT NOT NULL,
+                name TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                parent_id TEXT,
+                image_path TEXT,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                visible INTEGER NOT NULL DEFAULT 1,
+                UNIQUE (kind, slug),
+                FOREIGN KEY (parent_id) REFERENCES categories(id) ON DELETE SET NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS game_categories (
+                game_id TEXT NOT NULL,
+                category_id TEXT NOT NULL,
+                is_primary INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (game_id, category_id),
+                FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE,
+                FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_game_categories_cat ON game_categories(category_id);
             CREATE INDEX IF NOT EXISTS idx_games_system ON games(system_id);
             CREATE INDEX IF NOT EXISTS idx_games_favorite ON games(favorite);
             CREATE INDEX IF NOT EXISTS idx_games_title ON games(title);
@@ -191,6 +221,7 @@ impl Database {
 
         drop(conn);
         self.seed_defaults()?;
+        self.sync_categories()?;
         Ok(())
     }
 
