@@ -103,6 +103,31 @@ export const ModalsStack: React.FC<ModalsStackProps> = ({
   onNextGame,
   onOpenFranchiseOrganizer,
 }) => {
+  React.useEffect(() => {
+    const open = Boolean(
+      selectedGameForDetails ||
+        scannerOpen ||
+        settingsOpen ||
+        addGameOpen ||
+        gamepadSettingsOpen ||
+        kioskUnlockOpen ||
+        franchiseOrganizerGame
+    );
+    if (open) document.body.dataset.kairoModal = '1';
+    else delete document.body.dataset.kairoModal;
+    return () => {
+      delete document.body.dataset.kairoModal;
+    };
+  }, [
+    selectedGameForDetails,
+    scannerOpen,
+    settingsOpen,
+    addGameOpen,
+    gamepadSettingsOpen,
+    kioskUnlockOpen,
+    franchiseOrganizerGame,
+  ]);
+
   return (
     <>
       {selectedGameForDetails && (

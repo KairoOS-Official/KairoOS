@@ -66,13 +66,15 @@ docs/AGENT_PHILOSOPHY.md
 docs/*AGENT*.md
 docs/*PHILOSOPHY*.md
 
-# Plugins & Thèmes externalisés (lus depuis .live/ et kairos-plugins/kairos-themes)
+# Plugins & Thèmes externalisés (lus depuis sandbox/ et kairos-plugins/kairos-themes)
 plugins/
-themes/
+/themes/
 
-# Dev local hermétique & bac live
-.live/
+# Dev local hermétique (sandbox et build vivent à la racine du studio)
 .kairo-dev/
 dist-portable/
 crates/**/dist-portable/
+
+# Livrables de release (générés localement, non versionnés)
+releases/
 

@@ -24,21 +24,25 @@ impl CategoryKind {
         }
     }
 
-    pub fn from_str(value: &str) -> Option<Self> {
-        match value.to_ascii_lowercase().as_str() {
-            "platform" => Some(Self::Platform),
-            "console" => Some(Self::Console),
-            "system" => Some(Self::System),
-            "genre" => Some(Self::Genre),
-            "franchise" => Some(Self::Franchise),
-            "custom" => Some(Self::Custom),
-            _ => None,
-        }
-    }
-
     /// Vrai pour les nœuds de l'arborescence plateforme › console › système.
     pub fn is_hierarchical(self) -> bool {
         matches!(self, Self::Platform | Self::Console | Self::System)
+    }
+}
+
+impl std::str::FromStr for CategoryKind {
+    type Err = ();
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value.to_ascii_lowercase().as_str() {
+            "platform" => Ok(Self::Platform),
+            "console" => Ok(Self::Console),
+            "system" => Ok(Self::System),
+            "genre" => Ok(Self::Genre),
+            "franchise" => Ok(Self::Franchise),
+            "custom" => Ok(Self::Custom),
+            _ => Err(()),
+        }
     }
 }
 
@@ -88,9 +92,9 @@ mod tests {
             CategoryKind::Franchise,
             CategoryKind::Custom,
         ] {
-            assert_eq!(CategoryKind::from_str(kind.as_str()), Some(kind));
+            assert_eq!(kind.as_str().parse::<CategoryKind>(), Ok(kind));
         }
-        assert_eq!(CategoryKind::from_str("inconnu"), None);
+        assert_eq!("inconnu".parse::<CategoryKind>(), Err(()));
     }
 
     #[test]
