@@ -1,14 +1,16 @@
-import React, { useEffect, useMemo } from 'react';
-import { Gamepad2, Plus, ScanSearch, Settings } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo } from 'react';
+import { BaseSimpleHeader } from './BaseSimpleHeader';
 import { ThemeUIProps } from '../../themes/types';
 import { useGamepad } from '../../hooks/useGamepad';
 import { useBaseSimpleStore } from '../../store/useBaseSimpleStore';
 import { CategoryGrid } from './CategoryGrid';
 import { CategoryScreen } from './CategoryScreen';
 import { useGridColumns } from './useGridColumns';
+import { useCategoryImageImport } from './useCategoryImageImport';
 import { Category, Game, GamepadActions } from '../../types';
 
 const byOrder = (a: Category, b: Category) => a.sort_order - b.sort_order || a.name.localeCompare(b.name);
+const IMAGE_ACTION_ID = '__change_image__';
 
 export const BaseSimpleScreen: React.FC<ThemeUIProps> = ({
   onSelectGame,
@@ -36,7 +38,9 @@ export const BaseSimpleScreen: React.FC<ThemeUIProps> = ({
     goHome,
     setFocus,
     moveFocus,
+    setCategory,
   } = useBaseSimpleStore();
+  const importImage = useCategoryImageImport(setCategory);
   const { ref: gridRef, columns } = useGridColumns<HTMLDivElement>();
 
   useEffect(() => {
@@ -51,22 +55,45 @@ export const BaseSimpleScreen: React.FC<ThemeUIProps> = ({
     () => categories.find((c) => c.id === activeCategoryId) ?? null,
     [categories, activeCategoryId]
   );
-  const subCategories = useMemo(
-    () =>
-      activeCategory
-        ? categories.filter((c) => c.visible && c.parent_id === activeCategory.id).sort(byOrder)
-        : [],
-    [categories, activeCategory]
-  );
+  const categoryTiles = useMemo<Category[]>(() => {
+    if (!activeCategory) return [];
+    const children = categories
+      .filter((c) => c.visible && c.parent_id === activeCategory.id)
+      .sort(byOrder);
+    return [
+      ...children,
+      {
+        id: IMAGE_ACTION_ID,
+        slug: 'image',
+        name: "Changer l'image",
+        kind: 'custom',
+        image_path: activeCategory.image_path,
+        sort_order: 9999,
+        visible: true,
+        game_count: 0,
+      },
+    ];
+  }, [categories, activeCategory]);
   const itemsCount =
-    view === 'home' ? rootCategories.length : subCategories.length + games.length;
+    view === 'home' ? rootCategories.length : categoryTiles.length + games.length;
 
   useEffect(() => {
     if (focusedIndex >= itemsCount && itemsCount > 0) setFocus(itemsCount - 1);
   }, [focusedIndex, itemsCount, setFocus]);
 
   const focusedGame: Game | null =
-    view === 'category' ? games[focusedIndex - subCategories.length] ?? null : null;
+    view === 'category' ? games[focusedIndex - categoryTiles.length] ?? null : null;
+
+  const handleTileOpen = useCallback(
+    (cat: Category) => {
+      if (cat.id === IMAGE_ACTION_ID && activeCategory) {
+        void importImage(activeCategory).catch((err) => console.warn('[Image]', err));
+      } else {
+        void openCategory(cat.id);
+      }
+    },
+    [activeCategory, importImage, openCategory]
+  );
 
   const cycleCategory = (delta: number) => {
     if (rootCategories.length === 0) return;
@@ -87,9 +114,9 @@ export const BaseSimpleScreen: React.FC<ThemeUIProps> = ({
       if (view === 'home') {
         const cat = rootCategories[focusedIndex];
         if (cat) void openCategory(cat.id);
-      } else if (focusedIndex < subCategories.length) {
-        const cat = subCategories[focusedIndex];
-        if (cat) void openCategory(cat.id);
+      } else if (focusedIndex < categoryTiles.length) {
+        const cat = categoryTiles[focusedIndex];
+        if (cat) handleTileOpen(cat);
       } else if (focusedGame) {
         onSelectGame(focusedGame);
       }
@@ -121,53 +148,13 @@ export const BaseSimpleScreen: React.FC<ThemeUIProps> = ({
       style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)' }}
       className="flex flex-col h-full w-full transition-colors duration-150"
     >
-      <header
-        style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--border-color)' }}
-        className="h-14 shrink-0 border-b flex items-center justify-between px-6 gap-4"
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <span
-            style={{ backgroundColor: 'var(--accent-primary)' }}
-            className="w-2.5 h-2.5 rounded-sm shrink-0"
-          />
-          <span className="font-bold tracking-[0.18em] text-sm uppercase shrink-0">Kaïro OS</span>
-          {gamepadConnected && (
-            <span
-              title={gamepadName || 'Manette connectée'}
-              className="text-[var(--text-muted)] flex items-center gap-1 text-xs truncate"
-            >
-              <Gamepad2 className="w-4 h-4" />
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenAddGame}
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          >
-            <Plus className="w-4 h-4" /> Ajouter
-          </button>
-          <button
-            type="button"
-            onClick={onOpenScanner}
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          >
-            <ScanSearch className="w-4 h-4" /> Scanner
-          </button>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
-            className="p-1.5 rounded-md border text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            aria-label="Paramètres"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-        </div>
-      </header>
+      <BaseSimpleHeader
+        gamepadConnected={gamepadConnected}
+        gamepadName={gamepadName}
+        onOpenAddGame={onOpenAddGame}
+        onOpenScanner={onOpenScanner}
+        onOpenSettings={onOpenSettings}
+      />
 
       <main ref={gridRef} className="flex-1 overflow-y-auto px-8 py-8">
         {error && (
@@ -189,7 +176,7 @@ export const BaseSimpleScreen: React.FC<ThemeUIProps> = ({
                 focusOffset={0}
                 focusedIndex={focusedIndex}
                 columns={columns}
-                onOpen={(cat) => void openCategory(cat.id)}
+                onOpen={handleTileOpen}
                 onFocus={setFocus}
                 emptyLabel={
                   loading
@@ -202,13 +189,13 @@ export const BaseSimpleScreen: React.FC<ThemeUIProps> = ({
             <CategoryScreen
               category={activeCategory}
               categories={categories}
-              subCategories={subCategories}
+              categoryTiles={categoryTiles}
               games={games}
               focusedIndex={focusedIndex}
               columns={columns}
               loading={loading}
               onFocus={setFocus}
-              onOpenCategory={(cat) => void openCategory(cat.id)}
+              onOpenCategory={handleTileOpen}
               onBreadcrumb={(id) => (id ? void openCategory(id) : void goHome())}
               onSelectGame={onSelectGame}
               onLaunchGame={onLaunchGame}
