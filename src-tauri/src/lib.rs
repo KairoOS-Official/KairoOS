@@ -185,6 +185,7 @@ pub fn run() {
             commands::games::delete_game_config_preset,
             commands::games::apply_game_config_preset,
             commands::scanner::scan_roms_directory,
+            commands::scanner::preview_roms_directory,
             commands::scanner::get_libretro_cores,
             commands::scanner::parse_mame_listxml_file,
             commands::scanner::organize_game_into_franchise,
