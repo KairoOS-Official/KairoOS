@@ -32,7 +32,7 @@ fn map_category(row: &rusqlite::Row<'_>) -> rusqlite::Result<Category> {
         id: row.get(0)?,
         slug: row.get(1)?,
         name: row.get(2)?,
-        kind: CategoryKind::from_str(&kind).unwrap_or(CategoryKind::Custom),
+        kind: kind.parse().unwrap_or(CategoryKind::Custom),
         parent_id: row.get(4)?,
         image_path: row.get(5)?,
         sort_order: row.get(6)?,

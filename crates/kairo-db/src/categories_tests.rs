@@ -66,10 +66,7 @@ fn categories_seed_and_custom() {
 
     // Une catégorie système est masquée, pas supprimée
     db.delete_category("sys-snes").expect("hide");
-    assert_eq!(
-        db.get_category("sys-snes").expect("get").unwrap().visible,
-        false
-    );
+    assert!(!db.get_category("sys-snes").expect("get").unwrap().visible);
 }
 
 #[test]
@@ -106,7 +103,7 @@ fn category_games_and_links() {
             image_path: None,
         })
         .expect("create");
-    db.set_game_categories("mario-world", &[custom.id.clone()])
+    db.set_game_categories("mario-world", std::slice::from_ref(&custom.id))
         .expect("set links");
     assert_eq!(
         db.get_game_categories("mario-world").expect("links"),
