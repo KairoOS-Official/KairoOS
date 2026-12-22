@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { categoryImageUrl, GENERIC_CATEGORY_IMAGE } from './categoryImage';
+import { categoryImage, GENERIC_CATEGORY_IMAGE } from './categoryImage';
 import { Category } from '../../types';
 
 interface CategoryTileProps {
@@ -16,11 +16,11 @@ export const CategoryTile: React.FC<CategoryTileProps> = ({
   onFocus,
 }) => {
   const ref = useRef<HTMLButtonElement>(null);
-  const [src, setSrc] = useState(() => categoryImageUrl(category.image_path));
+  const [src, setSrc] = useState(() => categoryImage(category));
 
   useEffect(() => {
-    setSrc(categoryImageUrl(category.image_path));
-  }, [category.image_path]);
+    setSrc(categoryImage(category));
+  }, [category]);
 
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });

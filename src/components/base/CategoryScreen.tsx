@@ -7,7 +7,7 @@ import { Category, Game } from '../../types';
 interface CategoryScreenProps {
   category: Category;
   categories: Category[];
-  subCategories: Category[];
+  categoryTiles: Category[];
   games: Game[];
   focusedIndex: number;
   columns: number;
@@ -34,7 +34,7 @@ function breadcrumbTrail(category: Category, categories: Category[]): Category[]
 export const CategoryScreen: React.FC<CategoryScreenProps> = ({
   category,
   categories,
-  subCategories,
+  categoryTiles,
   games,
   focusedIndex,
   columns,
@@ -47,7 +47,7 @@ export const CategoryScreen: React.FC<CategoryScreenProps> = ({
   onToggleFavorite,
 }) => {
   const trail = breadcrumbTrail(category, categories);
-  const gameOffset = subCategories.length;
+  const gameOffset = categoryTiles.length;
 
   return (
     <div className="flex flex-col gap-6 w-full">
@@ -95,13 +95,13 @@ export const CategoryScreen: React.FC<CategoryScreenProps> = ({
         </div>
       </div>
 
-      {subCategories.length > 0 && (
+      {categoryTiles.length > 0 && (
         <section className="flex flex-col gap-3">
           <h2 className="text-xs font-semibold uppercase tracking-widest text-[var(--text-muted)]">
-            Sous-catégories
+            Sous-catégories & image
           </h2>
           <CategoryGrid
-            categories={subCategories}
+            categories={categoryTiles}
             focusOffset={0}
             focusedIndex={focusedIndex}
             columns={columns}
