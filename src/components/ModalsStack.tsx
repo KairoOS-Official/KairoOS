@@ -3,13 +3,13 @@ import {
   GameDetailsModal,
   SettingsModal,
   GamepadSettingsModal,
-  ScannerModal,
   FranchiseOrganizerModal,
   KioskUnlockModal,
-  AddGameModal,
 } from './modals';
+import { AddGameWizard } from './base/AddGameWizard';
+import { ScannerWizard } from './base/ScannerWizard';
 import { System, Emulator, Game, GameConfig, LocalGameMetadata, AppSettings, RemoteConfig, Theme, GamepadMapping, FranchiseCollection } from '../types';
-import { scanRomsDirectory, addManualGame, organizeGameIntoFranchise } from '../api';
+import { organizeGameIntoFranchise } from '../api';
 
 interface ModalsStackProps {
   selectedGameForDetails: Game | null;
@@ -156,23 +156,16 @@ export const ModalsStack: React.FC<ModalsStackProps> = ({
       )}
 
       {addGameOpen && !isKiosk && (
-        <AddGameModal
+        <AddGameWizard
           systems={systems}
+          emulators={emulators}
           onClose={onCloseAddGame}
-          onAddGame={async (gameData) => {
-            await addManualGame(gameData);
-          }}
-          defaultSystemId={settings.roms_path || 'arcade'}
+          onComplete={loadData}
         />
       )}
 
       {scannerOpen && !isKiosk && (
-        <ScannerModal
-          onClose={onCloseScanner}
-          onScan={scanRomsDirectory}
-          onScanComplete={loadData}
-          defaultPath={settings.roms_path || './roms'}
-        />
+        <ScannerWizard onClose={onCloseScanner} onComplete={loadData} />
       )}
 
       {settingsOpen && !isKiosk && (
